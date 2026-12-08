@@ -135,7 +135,6 @@ class LumenTitleMotion extends HTMLElement {
     const shell = this.closest('.lumen-shell');
     const mount = shell.parentElement;
     const root = document.documentElement;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const canvas = document.createElement('canvas');
     const portrait = matchMedia('(max-aspect-ratio: 11/10)').matches;
     canvas.width = portrait ? 1004 : 1338;
@@ -163,7 +162,7 @@ class LumenTitleMotion extends HTMLElement {
     const sync = () => {
       const active = !document.hidden && shell.dataset.page === 'home' && !mount.inert
         && root.classList.contains('lumen-menu-active');
-      if (unavailable || !active || reduce.matches || root.dataset.menuMotion === 'off' || !img.naturalWidth) {
+      if (unavailable || !active || root.dataset.lumenTitleMotion === 'off' || !img.naturalWidth) {
         halt();
         return;
       }
@@ -187,10 +186,9 @@ class LumenTitleMotion extends HTMLElement {
       }
     };
     const observer = new MutationObserver(sync);
-    observer.observe(root, {attributes: true, attributeFilter: ['class', 'data-menu-motion']});
+    observer.observe(root, {attributes: true, attributeFilter: ['class', 'data-lumen-title-motion']});
     observer.observe(shell, {attributes: true, attributeFilter: ['data-page']});
     observer.observe(mount, {attributes: true, attributeFilter: ['inert']});
-    reduce.addEventListener('change', sync, options);
     document.addEventListener('visibilitychange', sync, options);
     img.addEventListener('load', sync, options);
     canvas.addEventListener('webglcontextlost', () => {

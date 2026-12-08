@@ -120,8 +120,7 @@ html.lumen-menu-active [data-screen=lumen]>.page-toolbar{display:none}
 @media(max-height:590px) and (max-aspect-ratio:11/10){
   .lumen-shell{--brand-top:max(5px,var(--lumen-safe-top,0px));--brand-width:clamp(160px,54cqw,246px);--row-gap:0px;--row-first-gap:0px}
 }
-@media(prefers-reduced-motion:reduce){.lumen-title-frame lumen-title-motion{display:none}}
-html[data-menu-motion=off] .lumen-title-frame lumen-title-motion{display:none}
+html[data-lumen-title-motion=off] .lumen-title-frame lumen-title-motion{display:none}
 @media(forced-colors:active){
   .lumen-title-frame,.lumen-main-actions button::before,.lumen-main-actions::before{display:none}
   .lumen-main-actions button{background:ButtonFace;color:ButtonText;text-align:left;padding-inline:12px}

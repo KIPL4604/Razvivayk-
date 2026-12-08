@@ -1,9 +1,9 @@
 /* The title screen uses the same authored menu, without importing simulation. */
-import {renderMenu} from './menu.mjs?v=last-beacon-1';
+import {renderMenu} from './menu.mjs?v=lumen-motion-1';
 import {CHARACTERS} from './catalog.mjs';
 import {normalizeMeta,mapAvailable} from './economy.mjs';
 import {preloadMenu,menuSceneURL} from './preload.mjs?v=last-beacon-1';
-import './title-motion.mjs';
+import './title-motion.mjs?v=lumen-motion-1';
 
 export async function prepareHome(raw,onProgress){
  const value=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
