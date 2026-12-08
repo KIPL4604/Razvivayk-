@@ -1,9 +1,8 @@
 import {assetBytes,progressReporter} from './asset-cache.mjs';
-import {latestMenuMap,menuBackgroundFile} from './menu-background.mjs';
 const base=new URL('../../assets/lumen/',import.meta.url),urls=new Map(),decoded=new Map();
 let manifestPromise,fontPromise;
-const pendingBackgrounds=new Map();
-const previewFile=map=>menuBackgroundFile(map).slice(0,-5)+'-preview.webp';
+const titlePreview='title/scene-preview.webp',titleScene='title/scene.webp';
+let titleUpgrade;
 async function manifest(){
  if(!manifestPromise){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
@@ -27,26 +26,12 @@ async function batch(entries,onProgress,{recover=false}={}){
   }
  }));report(null,0,'decode');
 }
-export function menuBackgroundURL(map){
- const file=menuBackgroundFile(map);
- return assetURL(decoded.has(file)?file:previewFile(map));
-}
-export const backgroundReady=meta=>decoded.has(previewFile(latestMenuMap(meta)));
-function upgradeBackground(map,entry){
- if(!entry||pendingBackgrounds.has(map)||decoded.has(entry.file))return;
- pendingBackgrounds.set(map,batch([entry]).then(()=>{
-  const url=assetURL(entry.file);
-  document.querySelectorAll('img[data-background-map="'+map+'"]').forEach(image=>{image.src=url;});
- }).catch(()=>{}).finally(()=>pendingBackgrounds.delete(map)));
-}
-export async function preloadMenuBackground(meta,onProgress){
- const value=await manifest(),map=latestMenuMap(meta);
- const preview=value.backgrounds.find(entry=>entry.file===previewFile(map));
- if(!preview)throw new Error('Map preview unavailable');
- await batch([preview],onProgress);
- const source=assetURL(preview.file);
- document.querySelectorAll(`img[data-background-map="${map}"]`).forEach(image=>{image.src=source;});
- upgradeBackground(map,value.backgrounds.find(entry=>entry.file===menuBackgroundFile(map)));
+export const menuSceneURL=()=>assetURL(decoded.has(titleScene)?titleScene:titlePreview);
+function upgradeTitle(entry){
+ if(!entry||titleUpgrade||decoded.has(titleScene)||navigator.connection?.saveData)return;
+ titleUpgrade=batch([entry]).then(()=>{
+  document.querySelectorAll('img[data-lumen-title-scene]').forEach(image=>{image.src=menuSceneURL();});
+ }).catch(()=>{}).finally(()=>{titleUpgrade=null;});
 }
 const CORE_UI=['fonts/Tektur-game.ttf','ui.png','panel.png','weapons.png','arsenal.png','expedition.png','expansion-items.png','scout.png'];
 function installSprites(){
@@ -59,15 +44,15 @@ async function font(){
  await fontPromise;
 }
 function finish(onProgress){onProgress?.({phase:'ready',percent:100,remainingSeconds:0});}
-export async function preloadMenu(onProgress,meta){
- const value=await manifest(),map=latestMenuMap(meta);
- const preview=value.backgrounds.find(entry=>entry.file===previewFile(map));
- const coin=value.files.find(entry=>entry.file==='menu-coin.png');
- if(!preview||!coin)throw new Error('Incomplete title assets');
- await batch([preview,coin],onProgress);
- document.documentElement.style.setProperty('--lumen-menu-coin','url("'+assetURL(coin.file)+'")');
+export async function preloadMenu(onProgress){
+ const {files}=await manifest();
+ const names=[titlePreview,'title/brand.webp','title/actions.webp','menu-coin.png'];
+ const entries=names.map(name=>files.find(entry=>entry.file===name));
+ if(entries.some(entry=>!entry))throw new Error('Incomplete title assets');
+ await batch(entries,onProgress);
+ document.documentElement.style.setProperty('--lumen-menu-coin','url("'+assetURL('menu-coin.png')+'")');
  finish(onProgress);
- upgradeBackground(map,value.backgrounds.find(entry=>entry.file===menuBackgroundFile(map)));
+ upgradeTitle(files.find(entry=>entry.file===titleScene));
 }
 async function sceneEntries(scene,hero,previewLandscape){
  const value=await manifest(),world=scene.map||'garden';

@@ -1,8 +1,9 @@
 /* The title screen uses the same authored menu, without importing simulation. */
-import {renderMenu} from './menu.mjs?v=texture-sound-1';
+import {renderMenu} from './menu.mjs?v=last-beacon-1';
 import {CHARACTERS} from './catalog.mjs';
 import {normalizeMeta,mapAvailable} from './economy.mjs';
-import {preloadMenu,menuBackgroundURL} from './preload.mjs';
+import {preloadMenu,menuSceneURL} from './preload.mjs?v=last-beacon-1';
+import './title-motion.mjs';
 
 export async function prepareHome(raw,onProgress){
  const value=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
@@ -10,7 +11,7 @@ export async function prepareHome(raw,onProgress){
  const character=Object.hasOwn(CHARACTERS,value.selection?.character)&&meta.unlocked.includes(value.selection.character)?value.selection.character:'scout';
  let map=mapAvailable(meta,value.selection?.map)?value.selection.map:'garden';
  if(map==='crater')map=mapAvailable(meta,'castle')?'castle':'quarry';
- await preloadMenu(onProgress,meta);
+ await preloadMenu(onProgress);
  const record={...value,meta,settings:{sound:value.settings?.sound===true,volume:value.settings?.volume??70}};
  return renderMenu({page:'home',book:'weapons',character,map,record,icon:()=>'<span class="lumen-coin-icon" aria-hidden="true"></span>',recipes:()=>''});
 }
@@ -30,8 +31,8 @@ export function showHome(mount,html,tg){
  menuViewport(tg);
  if(tg?.isVersionAtLeast?.('7.7')){try{tg.disableVerticalSwipes();}catch(_){}}
  mount.innerHTML=html;
- const background=mount.querySelector('.lumen-menu-background');
- background.src=menuBackgroundURL(background.dataset.backgroundMap);
+ const background=mount.querySelector('[data-lumen-title-scene]');
+ if(background.src!==menuSceneURL())background.src=menuSceneURL();
  window.MenuUI?.apply();
  mount.querySelector('.lumen-main-actions [data-lumen-value="play"]')?.focus({preventScroll:true});
 }
@@ -40,7 +41,7 @@ export function showMenuLoading(mount,{closeAction='menu',retryAction='menu',pag
  const shell=mount.querySelector('.lumen-shell');
  if(!shell)return;
  shell.dataset.page='loading';
- for(const element of shell.querySelectorAll('.lumen-title-screen,.lumen-menu-top,.lumen-menu-footer')){
+ for(const element of shell.querySelectorAll('.lumen-title-screen,.lumen-menu-top')){
   element.inert=true;element.setAttribute('aria-hidden','true');
  }
  shell.querySelector('.lumen-window-wrap')?.remove();

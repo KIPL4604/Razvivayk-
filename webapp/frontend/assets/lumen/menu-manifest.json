@@ -235,6 +235,26 @@
       "file": "weapon-icons/thorn-626ba01b0f9e.webp",
       "bytes": 690,
       "sha256": "626ba01b0f9e2c77cfa39344c4fb92913f2245d1029b9aa9f37101e0e1c83cb6"
+    },
+    {
+      "file": "title/scene-preview.webp",
+      "bytes": 62714,
+      "sha256": "ff2080dad25f0f3423730e0277f9b04a14e27b7102394a014adb24ed2aeb049d"
+    },
+    {
+      "file": "title/scene.webp",
+      "bytes": 314870,
+      "sha256": "7c46b2113dc79e18d7deb1cf678aac6747eb7aa20f6ec6513ec008a7d4cd7690"
+    },
+    {
+      "file": "title/brand.webp",
+      "bytes": 53254,
+      "sha256": "3ac8d3a78cbe0c0a8c4ec1e836b8f2abc726deb9324a4f7ca9f874d69908cdcf"
+    },
+    {
+      "file": "title/actions.webp",
+      "bytes": 35524,
+      "sha256": "dad49d6b7a3e73c64d6b2283852d49fb41bb2b85a760406a75a7b2f94c03dd42"
     }
   ],
   "scenes": [

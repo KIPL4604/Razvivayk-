@@ -1,4 +1,4 @@
-import {assetURL,loadSceneDetail} from './preload.mjs';
+import {assetURL,loadSceneDetail} from './preload.mjs?v=last-beacon-1';
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const loadStatus={
  manifest:'Получаем список ресурсов',download:'Спасибо, что ждёшь. Готовим мир для твоей экспедиции.',

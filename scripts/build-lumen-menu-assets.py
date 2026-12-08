@@ -11,6 +11,7 @@ catalog = subprocess.check_output(['node','--input-type=module','-e',"import{CHA
 names += [hero+'.png' for hero in json.loads(catalog)]
 names += ['story-world-'+world+'-small.webp' for world in ['garden','quarry','castle']]
 names += [str(path.relative_to(root)).replace('\\','/') for path in sorted((root/'weapon-icons').glob('*.webp'))]
+names += ['title/'+name for name in ['scene-preview.webp','scene.webp','brand.webp','actions.webp']]
 entries = []
 for name in names:
     blob = (root/name).read_bytes()

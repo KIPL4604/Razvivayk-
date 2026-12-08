@@ -1,15 +1,15 @@
-import {preloadScene,preloadMenuBackground,backgroundReady,warmScene} from './preload.mjs';
+import {preloadScene,warmScene} from './preload.mjs?v=last-beacon-1';
 import {createRun,step,chooseUpgrade,serialize,restore,UPGRADES,upcomingUpgrade} from './engine.mjs';
 import {Renderer} from './renderer.mjs';
 import {LumenAudio} from './audio.mjs?v=texture-sound-1';
 import {loadArt,warmWorldArt} from './assets.mjs';
 import {worldLoadProgress} from './load-progress.mjs';
-import {StoryOverlay} from './story-overlay.mjs';
+import {StoryOverlay} from './story-overlay.mjs?v=last-beacon-1';
 import {worldScene,bossScene} from './story.mjs';
 import {weaponIcon,prefetchWeaponChoices} from './weapon-icons.mjs';
 import {WORLD_FINALS} from './arena.mjs';
-import {menuViewport} from './menu-entry.mjs?v=texture-sound-1';
-import {renderMenu,MENU_PAGES,MUSIC_WORLDS} from './menu.mjs?v=texture-sound-1';
+import {menuViewport} from './menu-entry.mjs?v=last-beacon-1';
+import {renderMenu,MENU_PAGES,MUSIC_WORLDS} from './menu.mjs?v=last-beacon-1';
 import {buyTraining} from './training.mjs';
 import {WEAPONS,upgradeSummary} from './presentation.mjs';
 import {waveAt} from './progression.mjs';
@@ -163,7 +163,6 @@ export function createGame(context) {
     if(!selectionLoaded){character=r.selection.character;map=r.selection.map;selectionLoaded=true;}
     if(map==='crater')map=mapAvailable(r.meta,'castle')?'castle':'quarry';
     const scroll=preserveScroll?$('#lumenMenuContent')?.scrollTop||0:0;
-    if(!backgroundReady(r.meta))void preloadMenuBackground(r.meta).catch(()=>{});
     if(screen!=='lumen')navigate('lumen');
     screen='lumen';paused=true;menuPage=page;stopRenderer();preview?.destroy();preview=null;
     document.documentElement.classList.add('lumen-menu-active');

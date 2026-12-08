@@ -1,17 +1,9 @@
-import {latestMenuMap} from './menu-background.mjs';
-import {assetHTML,menuBackgroundURL} from './preload.mjs';
+import {assetHTML,assetURL,menuSceneURL} from './preload.mjs?v=last-beacon-1';
 import {CHARACTERS,WEAPONS,BASE_WEAPON_IDS,HYBRIDS,ARTIFACTS,MAPS,weaponStats,weaponRarity,RARITIES,MAX_WEAPONS,MAX_ARTIFACTS} from './catalog.mjs';
 import {mapAvailable,characterRequirement} from './economy.mjs';
 import {TRAINING,trainingPrice} from './training.mjs';
 export const MENU_PAGES=Object.freeze(['home','play','characters','weapons','training','settings']);
-const labels={play:'Играть',characters:'Магазин',weapons:'Арсенал',training:'Прокачка',settings:'Настройки'};
-const homeActions={
-  play:'M8 1l3 4-1 4H6L5 5zM7 10h2v3h3v2H4v-2h3z',
-  characters:'M3 2h10l2 5h-2v8H3V7H1zm2 7v4h6V9z',
-  weapons:'M13 1h2v2L8 10l2 2-1 1-2-2-4 4-2-2 4-4-2-2 1-1 2 2z',
-  training:'M8 1l6 6-2 2-3-3v8H7V6L4 9 2 7z',
-  settings:'M6 1h4l1 3 3 1v6l-3 1-1 3H6l-1-3-3-1V5l3-1zm2 4L5 8l3 3 3-3z',
-};
+const labels={play:'Играть',characters:'Персонажи',weapons:'Оружие',training:'Прокачка',settings:'Настройки'};
 export const MUSIC_WORLDS=Object.freeze(['garden','quarry','castle']);
 const soundtrack=()=>`<section class="lumen-soundtrack" aria-labelledby="lumenMusicHeading">
   <h3 id="lumenMusicHeading">Музыка экспедиций</h3>
@@ -24,7 +16,6 @@ const bonus=(rank,t)=>`+${number(rank*t.step)}${t.unit.startsWith('%')?'':' '}${
 const portrait=(id,extra='')=>`<span class="lumen-character-portrait ${extra}" style="--hero-image:url('/static/assets/lumen/${id}.png')" aria-hidden="true"></span>`;
 const heading=(eyebrow,title,description='')=>`<div class="lumen-menu-heading"><span class="lumen-menu-eyebrow">${eyebrow}</span><h2 id="lumenMenuHeading" tabindex="-1">${title}</h2>${description?`<p>${description}</p>`:''}</div>`;
 export function renderMenu({page,book,character,map,record:r,icon,recipes}){
-  const background=latestMenuMap(r.meta);
   const hero=CHARACTERS[character],biome=MAPS[map],meta=r.meta;
   const maps=Object.entries(MAPS).filter(([id])=>id!=='crater');
   const canResume=Boolean(r.run&&['playing','upgrade'].includes(r.run.status)),owned=meta.unlocked.includes(character);
@@ -45,7 +36,26 @@ export function renderMenu({page,book,character,map,record:r,icon,recipes}){
   }
   if(page==='training')body=`${heading('04 / РАБОТА У МАЯКА','Маленькие шаги','Трать монеты из сундуков на небольшие постоянные прибавки. Каждый ранг помогает понемногу.')}<p class="lumen-training-notice">${canResume?'Сохранённая экспедиция продолжится с прежними параметрами. ':''}Новые ранги действуют со следующего забега.</p><div class="lumen-training-list">${Object.entries(TRAINING).map(([id,t])=>{const rank=meta.training[id],price=trainingPrice(id,rank),missing=price===null?0:Math.max(0,price-meta.coins);return `<article style="--weapon-color:${t.color}" data-training="${id}"><div class="lumen-training-icon">${icon(t.icon)}</div><div class="lumen-training-copy"><div><h3>${t.title}</h3><span>${rank} / ${t.max}</span></div><p>${t.description}</p><b>${bonus(rank,t)}${price!==null?` <span>→ ${bonus(rank+1,t)}</span>`:''}</b><div class="lumen-rank-marks" aria-hidden="true">${Array.from({length:t.max},(_,i)=>`<i${i<rank?' class="filled"':''}></i>`).join('')}</div></div><div class="lumen-training-purchase"><button type="button" data-lumen-action="train" data-lumen-value="${id}" ${price===null||missing?'disabled':''} aria-label="${t.title}: ${price===null?'все ранги изучены':`изучить ранг ${rank+1} за ${price} монет`}">${price===null?'Изучено':`${icon('coin')} ${price}`}</button><small>${price===null?'Предел достигнут':missing?`Не хватает ${missing}`:`Ранг ${rank+1}`}</small></div></article>`;}).join('')}</div><p class="lumen-menu-save-note">Пределы: +10 здоровья, +5% урона, +2,5% скорости и +10 радиуса сбора. Улучшения забега и оружейные испытания сохраняют свои правила.</p>`;
   if(page==='settings')body=`${heading('05 / НАСТРОЙКА МАЯКА','Настройки','Сделай экспедицию удобной для себя.')}<div class="lumen-settings-list"><div><span><b>Звук</b><small>Музыка, удары и звуки наград</small></span><button type="button" data-lumen-action="sound" aria-pressed="${r.settings.sound}">${r.settings.sound?'Включён':'Выключен'}</button></div><div><label for="lumenVolume"><b>Громкость</b><small>Сохраняется между экспедициями</small></label><div class="lumen-volume"><input id="lumenVolume" type="range" min="0" max="100" step="5" value="${r.settings.volume}" aria-valuetext="${r.settings.volume}%"><output for="lumenVolume" id="lumenVolumeValue">${r.settings.volume}%</output></div></div></div>${soundtrack()}<div class="lumen-settings-list"><div><span><b>Полный экран</b><small>Использовать весь доступный экран</small></span><button type="button" data-lumen-action="fullscreen">Переключить</button></div></div><div class="lumen-theme-options"><button type="button" data-ui-theme="dark">Тёмная тема</button><button type="button" data-ui-theme="light">Светлая тема</button><button type="button" data-ui-motion data-motion-label>Эффекты интерфейса</button></div><div class="lumen-settings-notes"><h3>Управление</h3><p>На телефоне веди пальцем по полю. На клавиатуре — WASD или стрелки. Оружие атакует само. Escape / P открывает паузу.</p><h3>Анимации и сохранение</h3><p>Интерфейс учитывает системную настройку уменьшения движения. Экспедиция, бойцы, монеты и прокачка сохраняются на этом устройстве.</p></div>${canResume?'<button class="lumen-secondary-button" type="button" data-lumen-action="resume">К сохранённой экспедиции <span>→</span></button>':''}`;
-  const actions=Object.entries(homeActions).map(([id,path])=>menu(id,`<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${path}"/></svg><span>${labels[id]}</span>`,id==='play'?'class="lumen-launch"':'')).join('');
-  const central=`<div class="lumen-title-screen" ${page!=='home'?'inert aria-hidden="true"':''}><p class="lumen-game-subtitle">Последний маяк</p><h1 id="lumenTitle">ЛЮМЕН</h1><div class="lumen-main-actions">${actions}</div>${canResume?'<button class="lumen-resume-link" type="button" data-lumen-action="resume">Продолжить экспедицию →</button>':''}</div>`;
-  return assetHTML(`<div class="lumen-shell" data-page="${page}"><img class="lumen-menu-background" data-background-map="${background}" src="${menuBackgroundURL(background)}" width="960" height="600" alt="" aria-hidden="true"><div class="lumen-reel-shade" aria-hidden="true"></div><div class="lumen-menu-top" ${page!=='home'?'inert aria-hidden="true"':''}><button type="button" data-lumen-action="catalog">← К играм</button><span class="lumen-wallet" aria-label="Монет: ${meta.coins}">${icon('coin')}<strong id="lumenWallet">${meta.coins}</strong></span></div>${central}${page!=='home'?`<div class="lumen-window-wrap"><section class="lumen-game-window" role="dialog" aria-modal="true" aria-labelledby="lumenMenuHeading" tabindex="-1" data-lumen-scroll><header class="lumen-window-toolbar"><span>${labels[page]}</span><button type="button" data-lumen-action="menu" data-lumen-value="home" aria-label="Закрыть окно">×</button></header><div class="lumen-menu-content" id="lumenMenuContent" data-lumen-scroll>${body}</div></section></div>`:''}<footer class="lumen-menu-footer" ${page!=='home'?'inert aria-hidden="true"':''}><span>${hero.name} · ${biome.name}</span><span class="lumen-background-caption">Фон: ${MAPS[background].name}</span></footer></div>`);
+  const isHome=page==='home';
+  const actions=MENU_PAGES.slice(1).map((id,index)=>menu(id,
+    `<span class="sr-only">${labels[id]}</span>`,`style="--row: ${index}"`)).join('');
+  const central=isHome?`<div class="lumen-title-screen">
+    <h1 id="lumenTitle" class="lumen-title-brand"><span class="sr-only">Lumen: Последний маяк</span><img src="${assetURL('title/brand.webp')}" width="504" height="284" alt=""></h1>
+    <nav class="lumen-title-nav" aria-label="Главное меню Люмена">
+      <div class="lumen-main-actions" style="--action-art: url('${assetURL('title/actions.webp')}')">${actions}</div>
+      ${canResume?'<button class="lumen-resume-link" type="button" data-lumen-action="resume">Продолжить экспедицию →</button>':''}
+    </nav>
+  </div>`:'';
+  return assetHTML(`<div class="lumen-shell" data-page="${page}">
+    <div class="lumen-title-frame" aria-hidden="true">
+      <img class="lumen-menu-background" data-lumen-title-scene src="${menuSceneURL()}" width="1672" height="941" alt="">
+      ${isHome?'<lumen-title-motion></lumen-title-motion>':''}
+    </div>
+    <div class="lumen-menu-top" ${isHome?'':'inert aria-hidden="true"'}>
+      <button type="button" data-lumen-action="catalog">← К играм</button>
+      <span class="lumen-wallet" aria-label="Монет: ${meta.coins}">${icon('coin')}<strong id="lumenWallet">${meta.coins}</strong></span>
+    </div>
+    ${central}
+    ${isHome?'':`<div class="lumen-window-wrap"><section class="lumen-game-window" role="dialog" aria-modal="true" aria-labelledby="lumenMenuHeading" tabindex="-1" data-lumen-scroll><header class="lumen-window-toolbar"><span>${labels[page]}</span><button type="button" data-lumen-action="menu" data-lumen-value="home" aria-label="Закрыть окно">×</button></header><div class="lumen-menu-content" id="lumenMenuContent" data-lumen-scroll>${body}</div></section></div>`}
+  </div>`);
 }
