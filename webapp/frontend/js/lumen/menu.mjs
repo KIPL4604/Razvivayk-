@@ -1,5 +1,5 @@
 import {assetHTML,assetURL,menuSceneURL} from './preload.mjs?v=last-beacon-1';
-import {CHARACTERS,WEAPONS,BASE_WEAPON_IDS,HYBRIDS,ARTIFACTS,MAPS,weaponStats,weaponRarity,RARITIES,MAX_WEAPONS,MAX_ARTIFACTS} from './catalog.mjs';
+import {CHARACTERS,WEAPONS,BASE_WEAPON_IDS,HYBRIDS,ARTIFACTS,MAPS,weaponStats,weaponRarity,MAX_WEAPONS,MAX_ARTIFACTS} from './catalog.mjs';
 import {mapAvailable,characterRequirement} from './economy.mjs';
 import {TRAINING,trainingPrice} from './training.mjs';
 export const MENU_PAGES=Object.freeze(['home','play','characters','weapons','training','settings']);
@@ -13,27 +13,103 @@ const soundtrack=()=>`<section class="lumen-soundtrack" aria-labelledby="lumenMu
 </section>`;
 const number=n=>String(n).replace('.',',');
 const bonus=(rank,t)=>`+${number(rank*t.step)}${t.unit.startsWith('%')?'':' '}${t.unit}`;
-const portrait=(id,extra='')=>`<span class="lumen-character-portrait ${extra}" style="--hero-image:url('/static/assets/lumen/${id}.png')" aria-hidden="true"></span>`;
+const portrait=(id,extra='')=>`<img class="lumen-character-portrait ${extra}" src="/static/assets/lumen/story-hero-${id}.png" width="192" height="256" alt="">`;
 const heading=(eyebrow,title,description='')=>`<div class="lumen-menu-heading"><span class="lumen-menu-eyebrow">${eyebrow}</span><h2 id="lumenMenuHeading" tabindex="-1">${title}</h2>${description?`<p>${description}</p>`:''}</div>`;
-export function renderMenu({page,book,character,map,record:r,icon,recipes}){
-  const hero=CHARACTERS[character],biome=MAPS[map],meta=r.meta;
+function worldPicker({map,hero,character,meta,owned,canResume,menu}){
+  const world=MAPS[map];
   const maps=Object.entries(MAPS).filter(([id])=>id!=='crater');
+  const goal=`Уровень ${world.goal}${map==='castle'?', ворота и Полый монарх':map==='quarry'?' и финальный бой':' и три стража'}`;
+  return `
+    <div class="lumen-world-layout" style="--picker-accent:${world.accent}">
+      <div class="lumen-world-preview" data-map="${map}">
+        <img src="/static/assets/lumen/story-world-${map}-small.webp" alt="">
+        <div><h3>${world.name}</h3><p>${goal}</p></div>
+      </div>
+      <div class="lumen-world-options">
+        <fieldset class="lumen-world-list">
+          <legend class="sr-only">Миры</legend>
+          ${maps.map(([id,item])=>{
+            const available=mapAvailable(meta,id),cleared=meta.clearedMaps.includes(id);
+            const status=available?(cleared?'Пройден':''):(id==='castle'?'Пройди Лунный карьер':'Пройди Биосад');
+            return `<button type="button" data-lumen-action="map" data-lumen-value="${id}" aria-pressed="${map===id}" ${available?'':'disabled'} style="--world-color:${item.accent}">
+              <i aria-hidden="true"></i><span>${item.name}${status?`<small>${status}</small>`:''}</span>
+            </button>`;
+          }).join('')}
+        </fieldset>
+        <div class="lumen-world-hero">${portrait(character)}<strong>${hero.name}</strong>${menu('characters','Сменить героя','class="lumen-inline-button"')}</div>
+        <div class="lumen-departure">
+          ${canResume?'<button class="lumen-secondary-button" type="button" data-lumen-action="resume">Продолжить экспедицию</button>':''}
+          <button class="lumen-launch" type="button" data-lumen-action="start" ${owned?'':'disabled'}>${owned?(canResume?'Начать заново':'Зажечь маяк'):'Сначала открой героя'} <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function characterPicker({hero,character,meta,owned,icon,menu}){
+  const requirement=characterRequirement(meta,character), missing=Math.max(0,hero.price-meta.coins);
+  return `<div class="lumen-hero-picker">
+    <article class="lumen-hero-selection" style="--hero-accent:${hero.accent}">
+      <div class="lumen-hero-profile">
+        ${portrait(character,'lumen-portrait-large')}
+        <div><h3>${hero.name}</h3><p>${WEAPONS[hero.weapon].title}</p><small>${hero.hp+meta.training.vigor*2} здоровья</small></div>
+      </div>
+      ${owned?`<p class="lumen-hero-effect">${hero.story}</p>`:`
+        <p class="lumen-hero-effect">${requirement.eligible?(missing?`Не хватает монет: ${missing}`:'Испытание выполнено'):`Найди оружие «${WEAPONS[hero.weapon].title}» и улучши до VIII за один забег. Рекорд: ${requirement.best} из ${requirement.target}.`}</p>`}
+      ${owned?menu('play','В экспедицию <span aria-hidden="true">→</span>','class="lumen-launch"'):`
+        <button class="lumen-buy" type="button" data-lumen-action="buy" data-lumen-value="${character}" ${missing||!requirement.eligible?'disabled':''}>
+          Открыть за ${hero.price} ${icon('coin')}
+        </button>`}
+    </article>
+    <fieldset class="lumen-roster"><legend class="sr-only">Выбор героя</legend>
+      ${Object.entries(CHARACTERS).map(([id,item])=>{
+        const isOwned=meta.unlocked.includes(id);
+        return `<button type="button" data-lumen-action="character" data-lumen-value="${id}" aria-pressed="${character===id}" aria-label="${item.name}${isOwned?'':`, закрыт, ${item.price} монет`}" style="--hero-accent:${item.accent}">
+          ${portrait(id)}<b>${item.name}</b>${isOwned?'':`<small>${item.price} ${icon('coin')}</small>`}
+        </button>`;
+      }).join('')}
+    </fieldset>
+  </div>`;
+}
+
+function arsenal({book,icon}){
+  const tabs={weapons:'Оружие',hybrids:'Гибриды',artifacts:'Артефакты'};
+  const row=({id,title,effect,color,detail,extra=''})=>`
+    <article style="--weapon-color:${color}" ${extra}>
+      ${icon(id)}<div><h3>${title}</h3><p>${effect}</p></div>${detail||''}
+    </article>`;
+  let rows;
+  if(book==='hybrids'){
+    rows=Object.entries(HYBRIDS).map(([id,hybrid])=>{
+      const w=WEAPONS[id];
+      return row({id,title:w.title,effect:w.verb,color:w.color,detail:`
+        <small class="lumen-item-facts">${hybrid.requires.map(part=>`<span>${WEAPONS[part].short} VIII</span>`).join('')}</small>`});
+    });
+  }else if(book==='artifacts'){
+    rows=Object.entries(ARTIFACTS).map(([id,item])=>row({id,title:item.title,effect:item.description,color:item.color}));
+  }else{
+    rows=BASE_WEAPON_IDS.map(id=>{
+      const w=WEAPONS[id],rarity=weaponRarity(id);
+      return row({id,title:w.title,effect:w.verb,color:rarity.color,
+        extra:`data-rarity="${w.rarity}"`,detail:`<small class="lumen-item-facts">
+          ${w.rarity==='common'?'':`<span class="lumen-item-rarity">${rarity.title}</span>`}
+          <span>${number(weaponStats(id,1).damage)} урона</span>
+        </small>`});
+    });
+  }
+  return `<nav class="lumen-book-tabs" aria-label="Разделы арсенала">${Object.entries(tabs).map(([id,label])=>`<button type="button" data-lumen-action="book" data-lumen-value="${id}" aria-pressed="${book===id}">${label}</button>`).join('')}</nav>
+    ${book==='hybrids'?'<p class="lumen-arsenal-note">Два оружия VIII сливаются в одно. Максимальная стадия гибрида — IV.</p>':book==='weapons'?'<p class="lumen-arsenal-note">Урон на I стадии</p>':''}
+    <div class="lumen-library${book==='hybrids'?' lumen-library-hybrids':''}">${rows.join('')}</div>`;
+}
+
+export function renderMenu({page,book,character,map,record:r,icon}){
+  const hero=CHARACTERS[character],meta=r.meta;
   const canResume=Boolean(r.run&&['playing','upgrade'].includes(r.run.status)),owned=meta.unlocked.includes(character);
   const menu=(id,title,extra='')=>`<button type="button" data-lumen-action="menu" data-lumen-value="${id}" ${extra}>${title}</button>`;
-  const chosen=`<div class="lumen-chosen-hero" style="--hero-accent:${hero.accent}">${portrait(character)}<div><small>ТВОЙ БОЕЦ</small><b>${hero.name}</b><span>${WEAPONS[hero.weapon].title}</span></div>${menu('characters','Сменить','class="lumen-inline-button"')}</div>`;
+  const selection=page==='play'||page==='characters'||page==='weapons';
   let body='';
-  if(page==='play')body=`${heading('01 / ЭКСПЕДИЦИЯ','Выбери свой путь','Оружие атакует само. Двигайся, собирай свет и пробивай проход.')}<div class="lumen-expedition"><div class="lumen-map-art" data-map="${map}" style="--atlas-world:url('/static/assets/lumen/story-world-${map}-small.webp');--map-tiles:url('/static/assets/lumen/${biome.tiles}.png');--map-image:url('/static/assets/lumen/${biome.props}.png');--map-accent:${biome.accent}"><span class="lumen-map-sector">${biome.sector}</span><span class="lumen-map-beacon" aria-hidden="true"></span><div><small>ЦЕЛЬ ЭКСПЕДИЦИИ</small><strong>${biome.goal}</strong><span>${biome.bossGoal?'уровень + босс':'уровень'}</span></div></div><div class="lumen-expedition-options"><fieldset class="lumen-maps"><legend>Карта</legend>${maps.map(([id,m],i)=>`<button type="button" data-lumen-action="map" data-lumen-value="${id}" aria-pressed="${map===id}" ${mapAvailable(meta,id)?'':'disabled'} style="--map-accent:${m.accent}"><small>0${i+1} / УРОВЕНЬ ${m.goal}</small><b>${m.name}</b><span>${mapAvailable(meta,id)?meta.clearedMaps.includes(id)?'Пройдена · можно повторить':id==='garden'?'Уровень 30 и три стража':m.bossGoal?`На ${m.goal}-м уровне — путь к боссу`:'Доступна':id==='castle'?'Пройди Лунный карьер':'Пройди Биосад'}</span></button>`).join('')}</fieldset>${chosen}<div class="lumen-departure">${canResume?'<button class="lumen-secondary-button" type="button" data-lumen-action="resume">Продолжить сохранённую</button>':''}<button class="lumen-launch" type="button" data-lumen-action="start" ${owned?'':'disabled'}>${owned?canResume?'Начать заново':'Зажечь маяк <span>→</span>':'Сначала открой героя'}</button>${!owned?menu('characters','Выбрать доступного бойца','class="lumen-inline-button"'):''}<p class="lumen-menu-save-note">Прокачка маяка применяется при старте новой экспедиции.</p></div></div></div><div class="lumen-field-notes"><p><b>Двигайся</b>Джойстик на экране или WASD / стрелки.</p><p><b>Усиливайся</b>Подбирай кристаллы и выбирай улучшения.</p><p><b>Сохраняй свет</b>${map==='castle'?'Достигни 45-го уровня, найди дверь по золотой стрелке и разбей её оружием.':'Пауза — Esc / P. Не дай рою замкнуть кольцо.'}</p></div>`;
-  if(page==='characters'){
-    const requirement=characterRequirement(meta,character),missing=Math.max(0,hero.price-meta.coins);
-    body=`${heading('02 / ОТРЯД МАЯКА','Персонажи','У каждого бойца своё родное оружие. Монеты и оружейные испытания открывают новых.')}<div class="lumen-character-page"><fieldset class="lumen-roster"><legend class="sr-only">Выбор героя</legend>${Object.entries(CHARACTERS).map(([id,h])=>`<button type="button" data-lumen-action="character" data-lumen-value="${id}" aria-pressed="${character===id}" aria-label="${h.name}, ${meta.unlocked.includes(id)?'доступен':`${h.price} монет`}" style="--hero-accent:${h.accent}">${portrait(id)}<b>${h.name}</b><small>${meta.unlocked.includes(id)?WEAPONS[h.weapon].short:`${h.price} монет`}</small></button>`).join('')}</fieldset><article class="lumen-character-dossier" style="--hero-accent:${hero.accent}"><div class="lumen-character-stage">${portrait(character,'lumen-portrait-large')}<span>${owned?'ГОТОВ К ЭКСПЕДИЦИИ':'ОРУЖЕЙНОЕ ИСПЫТАНИЕ'}</span></div><div class="lumen-hero-detail"><h3>${hero.name}</h3><p>${hero.story}</p><div class="lumen-hero-stats"><span><small>Здоровье</small><b>${hero.hp+meta.training.vigor*2}</b></span><span><small>Родное оружие</small><b>${WEAPONS[hero.weapon].title}</b></span></div></div>${!owned?`<p class="lumen-unlock-rule" data-ready="${requirement.eligible}">${requirement.eligible?'Оружейное испытание выполнено':`Найди «${WEAPONS[hero.weapon].title}» в случайном выборе и доведи до VIII за один забег.`}<small>Лучший результат найденного оружия: ${requirement.best} / ${requirement.target}</small></p><button class="lumen-buy" type="button" data-lumen-action="buy" data-lumen-value="${character}" ${missing||!requirement.eligible?'disabled':''}>${icon('coin')} Открыть героя · ${hero.price}</button><p class="lumen-menu-save-note">${!requirement.eligible?'Сначала выполни оружейное испытание.':missing?`Нужно ещё ${missing} монет. Ищи сундуки у элиты и стражей.`:'Герой останется доступен во всех следующих экспедициях.'}</p>`:menu('play',`В экспедицию · ${hero.name} <span>→</span>`,'class="lumen-launch"')}</article></div>`;
-  }
-  if(page==='weapons'){
-    const tabs={weapons:`Оружие · ${BASE_WEAPON_IDS.length}`,hybrids:`Гибриды · ${Object.keys(HYBRIDS).length}`,artifacts:`Артефакты · ${Object.keys(ARTIFACTS).length}`};
-    body=`${heading('03 / АРХИВ ХРАНИТЕЛЯ','Арсенал маяка',`До ${MAX_WEAPONS} оружий и ${MAX_ARTIFACTS} артефактов в забеге. Заполни слоты и развивай выбранное.`)}<nav class="lumen-book-tabs" aria-label="Разделы арсенала">${Object.entries(tabs).map(([id,label])=>`<button type="button" data-lumen-action="book" data-lumen-value="${id}" aria-pressed="${book===id}">${label}</button>`).join('')}</nav>`;
-    if(book==='weapons')body+=`<div class="lumen-rarity-legend">${Object.entries(RARITIES).map(([id,r])=>`<span data-rarity="${id}" style="--rarity-ink:${r.ink};--rarity-color:${r.color}">${r.title}</span>`).join('')}</div><p class="lumen-rarity-note">Легендарное редко появляется среди новых находок. Найденное улучшается с обычной частотой.</p><div class="lumen-library">${BASE_WEAPON_IDS.map((id,i)=>{const w=WEAPONS[id],stats=weaponStats(id,1),rarity=weaponRarity(id);return `<article data-rarity="${w.rarity}" style="--weapon-color:${rarity.color};--rarity-ink:${rarity.ink}"><span class="lumen-library-number">${String(i+1).padStart(2,'0')}</span>${icon(id)}<div><span class="lumen-rarity-label">${rarity.title}</span><h3>${w.title}</h3><p>${w.verb}</p><small>I–VIII · ${stats.damage} урона на I стадии · развитие усиливает действие</small></div></article>`;}).join('')}</div>`;
-    if(book==='hybrids')body+=`<p class="lumen-menu-lead">Доведи оба оружия до VIII. На следующем уровне появится слияние: пара заменится одним гибридом I. Дальше улучшай его до IV.</p>${recipes()}<div class="lumen-library">${Object.keys(HYBRIDS).map(id=>`<article style="--weapon-color:${WEAPONS[id].color}">${icon(id)}<div><h3>${WEAPONS[id].title}</h3><p>${WEAPONS[id].verb}</p></div></article>`).join('')}</div>`;
-    if(book==='artifacts')body+=`<div class="lumen-library">${Object.entries(ARTIFACTS).map(([id,a])=>`<article style="--weapon-color:${a.color}">${icon(id)}<div><h3>${a.title}</h3><p>${a.description}</p><small>Три ранга · действуют весь забег</small></div></article>`).join('')}</div>`;
-  }
+  if(page==='play')body=worldPicker({map,hero,character,meta,owned,canResume,menu});
+  if(page==='characters')body=characterPicker({hero,character,meta,owned,icon,menu});
+  if(page==='weapons')body=arsenal({book,icon});
   if(page==='training')body=`${heading('04 / РАБОТА У МАЯКА','Маленькие шаги','Трать монеты из сундуков на небольшие постоянные прибавки. Каждый ранг помогает понемногу.')}<p class="lumen-training-notice">${canResume?'Сохранённая экспедиция продолжится с прежними параметрами. ':''}Новые ранги действуют со следующего забега.</p><div class="lumen-training-list">${Object.entries(TRAINING).map(([id,t])=>{const rank=meta.training[id],price=trainingPrice(id,rank),missing=price===null?0:Math.max(0,price-meta.coins);return `<article style="--weapon-color:${t.color}" data-training="${id}"><div class="lumen-training-icon">${icon(t.icon)}</div><div class="lumen-training-copy"><div><h3>${t.title}</h3><span>${rank} / ${t.max}</span></div><p>${t.description}</p><b>${bonus(rank,t)}${price!==null?` <span>→ ${bonus(rank+1,t)}</span>`:''}</b><div class="lumen-rank-marks" aria-hidden="true">${Array.from({length:t.max},(_,i)=>`<i${i<rank?' class="filled"':''}></i>`).join('')}</div></div><div class="lumen-training-purchase"><button type="button" data-lumen-action="train" data-lumen-value="${id}" ${price===null||missing?'disabled':''} aria-label="${t.title}: ${price===null?'все ранги изучены':`изучить ранг ${rank+1} за ${price} монет`}">${price===null?'Изучено':`${icon('coin')} ${price}`}</button><small>${price===null?'Предел достигнут':missing?`Не хватает ${missing}`:`Ранг ${rank+1}`}</small></div></article>`;}).join('')}</div><p class="lumen-menu-save-note">Пределы: +10 здоровья, +5% урона, +2,5% скорости и +10 радиуса сбора. Улучшения забега и оружейные испытания сохраняют свои правила.</p>`;
   if(page==='settings')body=`${heading('05 / НАСТРОЙКА МАЯКА','Настройки','Сделай экспедицию удобной для себя.')}<div class="lumen-settings-list"><div><span><b>Звук</b><small>Музыка, удары и звуки наград</small></span><button type="button" data-lumen-action="sound" aria-pressed="${r.settings.sound}">${r.settings.sound?'Включён':'Выключен'}</button></div><div><label for="lumenVolume"><b>Громкость</b><small>Сохраняется между экспедициями</small></label><div class="lumen-volume"><input id="lumenVolume" type="range" min="0" max="100" step="5" value="${r.settings.volume}" aria-valuetext="${r.settings.volume}%"><output for="lumenVolume" id="lumenVolumeValue">${r.settings.volume}%</output></div></div></div>${soundtrack()}<div class="lumen-settings-list"><div><span><b>Полный экран</b><small>Использовать весь доступный экран</small></span><button type="button" data-lumen-action="fullscreen">Переключить</button></div></div><div class="lumen-theme-options"><button type="button" data-ui-theme="dark">Тёмная тема</button><button type="button" data-ui-theme="light">Светлая тема</button><button type="button" data-ui-motion data-motion-label>Эффекты интерфейса</button></div><div class="lumen-settings-notes"><h3>Управление</h3><p>На телефоне веди пальцем по полю. На клавиатуре — WASD или стрелки. Оружие атакует само. Escape / P открывает паузу.</p><h3>Анимации и сохранение</h3><p>Интерфейс учитывает системную настройку уменьшения движения. Экспедиция, бойцы, монеты и прокачка сохраняются на этом устройстве.</p></div>${canResume?'<button class="lumen-secondary-button" type="button" data-lumen-action="resume">К сохранённой экспедиции <span>→</span></button>':''}`;
   const isHome=page==='home';
@@ -56,6 +132,6 @@ export function renderMenu({page,book,character,map,record:r,icon,recipes}){
       <span class="lumen-wallet" aria-label="Монет: ${meta.coins}">${icon('coin')}<strong id="lumenWallet">${meta.coins}</strong></span>
     </div>
     ${central}
-    ${isHome?'':`<div class="lumen-window-wrap"><section class="lumen-game-window" role="dialog" aria-modal="true" aria-labelledby="lumenMenuHeading" tabindex="-1" data-lumen-scroll><header class="lumen-window-toolbar"><span>${labels[page]}</span><button type="button" data-lumen-action="menu" data-lumen-value="home" aria-label="Закрыть окно">×</button></header><div class="lumen-menu-content" id="lumenMenuContent" data-lumen-scroll>${body}</div></section></div>`}
+    ${isHome?'':`<div class="lumen-window-wrap"><section class="lumen-game-window${selection?' lumen-picker-window':''}" role="dialog" aria-modal="true" aria-labelledby="lumenMenuHeading" tabindex="-1" data-lumen-scroll><header class="lumen-window-toolbar">${selection?`<h2 id="lumenMenuHeading" tabindex="-1">${page==='play'?'Выбор мира':page==='weapons'?'Арсенал':labels[page]}</h2>`:`<span>${labels[page]}</span>`}${page==='characters'?`<span class="lumen-picker-balance" aria-label="Монет: ${meta.coins}">${icon('coin')} <b>${meta.coins}</b></span>`:''}<button type="button" data-lumen-action="menu" data-lumen-value="home" aria-label="Закрыть окно">×</button></header><div class="lumen-menu-content" id="lumenMenuContent" data-lumen-scroll>${body}</div></section></div>`}
   </div>`);
 }

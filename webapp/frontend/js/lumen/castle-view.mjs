@@ -1,5 +1,6 @@
 import {CASTLE,castleProps,castleGuidance,castleLayout} from './castle.mjs';
 import {drawCandle} from './biome-vfx.mjs';
+import {BOSS_VARIANTS} from './bosses.mjs';
 
 const TAU=Math.PI*2;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -13,6 +14,28 @@ const hash=(x,y)=>((Math.imul(x,374761393)^Math.imul(y,668265263))>>>0);
 export const CASTLE_HALL_VISUAL=Object.freeze({heroSize:96,monarchSize:744});
 const WALL=Object.freeze({bay:320,depth:160,rise:240,cap:12});
 const HALL_CARPET_WIDTH=1440;
+const RUNNER=Object.freeze({x:322,width:378});
+const MONARCH_RED_RING_DAMAGE=BOSS_VARIANTS.monarch.attacks.find(attack=>attack.kind==='ring').damage;
+
+function glowSprite(stops){
+  const image=document.createElement('canvas');
+  image.width=image.height=64;
+  const c=image.getContext('2d'),glow=c.createRadialGradient(32,32,0,32,32,32);
+  for(const [offset,color] of stops)glow.addColorStop(offset,color);
+  c.fillStyle=glow;c.fillRect(0,0,64,64);
+  return image;
+}
+
+function orbSprite(amber){
+  const light=amber?'#ff8b20':'#ff3437';
+  const image=glowSprite([[0,light+'dc'],[.34,light+'9e'],[.58,light+'38'],[1,light+'00']]);
+  const c=image.getContext('2d');
+  c.fillStyle=amber?'#7b321c':'#58151b';c.beginPath();c.arc(32,32,15,0,TAU);c.fill();
+  c.fillStyle=amber?'#ffa72c':'#f84749';c.beginPath();c.arc(32,32,12.5,0,TAU);c.fill();
+  c.fillStyle=amber?'#ffdb85':'#ffad78';c.beginPath();c.arc(32,32,9,0,TAU);c.fill();
+  c.fillStyle='#fff4c9';c.fillRect(28,27,8,9);
+  return image;
+}
 
 /** Castle-only view data. No random calls, state writes, collision bodies or save data. */
 export class CastleView{
@@ -31,6 +54,18 @@ export class CastleView{
       }
       this.patterns[name]=renderer.ctx.createPattern(tile,'repeat');
     }
+    const floor=renderer.art.images['castle-hall-floor'];
+    if(floor?.width===1024){
+      const tile=document.createElement('canvas');
+      tile.width=RUNNER.width;tile.height=floor.height*2;
+      const c=tile.getContext('2d');
+      c.drawImage(floor,RUNNER.x,0,RUNNER.width,floor.height,0,0,RUNNER.width,floor.height);
+      c.translate(0,tile.height);c.scale(1,-1);
+      c.drawImage(floor,RUNNER.x,0,RUNNER.width,floor.height,0,0,RUNNER.width,floor.height);
+      this.patterns.runner=renderer.ctx.createPattern(tile,'repeat');
+    }
+    this.lamp=glowSprite([[0,'#ffb2516b'],[.2,'#ee92383d'],[.55,'#c55d1726'],[1,'#b5520f00']]);
+    this.orbs=[orbSprite(false),orbSprite(true)];
   }
 
   camera(width,height,baseScale,player,arena,framing={}){
@@ -83,6 +118,51 @@ export class CastleView{
       x,y,width,height,(meta?.anchor?.[1]??244)/size,flip);
   }
 
+  galleryWalls(r,top,bottom){
+    const {halfWidth}=CASTLE,c=r.ctx;
+    const image=r.art.images['castle-hall-decor'];
+    if(!image)return;
+    const cell=r.art.manifest.castleHall?.decor?.frameSize||256;
+    const first=Math.floor(top/WALL.bay),last=Math.ceil(bottom/WALL.bay);
+    for(const side of [-1,1]){
+      for(let bay=first;bay<last;bay++){
+        const base=bay*WALL.bay;
+        const [x,y]=r.at(side*(halfWidth+79),base);
+        const width=208*r.zoom,height=WALL.bay*r.zoom;
+        c.drawImage(image,cell*4+29,45,194,175,x-width/2,y,width,height);
+        const alternating=(bay+(side===1?2:0))%5;
+        if(alternating===1||alternating===-4)this.hallDecor(r,2,side*(halfWidth-29),base+239,124,170,side===1);
+      }
+      const [x,y]=r.at(side*halfWidth,top),[,end]=r.at(0,bottom);
+      c.fillStyle='#100c0cd9';c.fillRect(x-4*r.zoom,y,8*r.zoom,end-y);
+      c.fillStyle='#87602f';c.fillRect(x-side*3*r.zoom,y,2*r.zoom,end-y);
+    }
+  }
+
+  galleryRunner(r,top,bottom){
+    const half=CASTLE.carpetHalfWidth,pattern=this.patterns.runner;
+    if(!pattern){this.fill(r,'carpet',-half,top,half*2,bottom-top);return;}
+    const c=r.ctx,unit=half*2/RUNNER.width,scale=unit*r.zoom;
+    c.save();c.setTransform(scale,0,0,scale,r.cx-half*r.zoom,r.cy);
+    c.fillStyle=pattern;c.fillRect(0,top/unit,RUNNER.width,(bottom-top)/unit);c.restore();
+  }
+
+  light(r,x,y,radius,alpha=1){
+    if(!this.lamp)return;
+    const c=r.ctx,[px,py]=r.at(x,y),size=radius*r.zoom;
+    c.save();c.globalAlpha*=alpha;c.drawImage(this.lamp,px-size,py-size,size*2,size*2);c.restore();
+  }
+
+  projectile(r,shot,point){
+    if(!this.orbs||!r.arena||(!shot.vx&&!shot.vy))return false;
+    const [x,y]=r.at(point.x,point.y),size=Math.max(16*r.dpr,50*r.zoom);
+    const amber=shot.damage!==MONARCH_RED_RING_DAMAGE;
+    if(x>=-size&&x<=r.canvas.width+size&&y>=-size&&y<=r.canvas.height+size){
+      r.ctx.drawImage(this.orbs[Number(amber)],x-size/2,y-size/2,size,size);
+    }
+    return true;
+  }
+
   sideWalls(r,half,minY,maxY,origin=0){
     if(maxY<=minY)return;
     const image=r.art.images['castle-hall-decor'];if(!image)return;
@@ -131,6 +211,8 @@ export class CastleView{
       this.hallDecor(r,0,side*710,top+170,214,410,side===1);
       this.hallDecor(r,4,side*790,top+115,230,375,side===1);
       this.hallDecor(r,0,side*235,top+118,150,320,side===1);
+      this.hallDecor(r,3,side*299,top+190,156,215,side===1);
+      this.light(r,side*299,top+2,170,.9);
       // The entrance shoulders are large walnut bays rather than a tile grid.
       this.hallDecor(r,4,side*(CASTLE.halfWidth+180),layout.doorY+52,360,230,side===1);
     }
@@ -142,13 +224,21 @@ export class CastleView{
     const top=r.camera.y-r.height/r.scale/2-320,bottom=r.camera.y+r.height/r.scale/2+320;
     const hall=Number.isFinite(layout?.doorY)&&Number.isFinite(layout?.hallY),hallTop=hall?layout.hallY-CASTLE.hallHalfHeight:0,hallBottom=hall?layout.doorY:0;
     const inHall=y=>hall&&y>=hallTop&&y<hallBottom;
+    const galleryTop=hall?Math.max(top,hallBottom):top;
     c.fillStyle='#100e10';c.fillRect(0,0,r.canvas.width,r.canvas.height);
     this.fill(r,'wood',-half-120,top,half*2+240,bottom-top);
     this.fill(r,'parquet',-half,top,half*2,bottom-top);
-    this.fill(r,'carpet',-carpet,top,carpet*2,bottom-top);
+    if(bottom>galleryTop)this.galleryRunner(r,galleryTop,bottom);
     // The opaque hall floor/entrance shoulders occlude gallery wall tops that
     // project behind the doorway; they cannot become wings inside the room.
-    this.sideWalls(r,half,hall?Math.max(top,hallBottom):top,bottom);
+    if(bottom>galleryTop){
+      const [left,gt]=r.at(-half,galleryTop),[right,gb]=r.at(half,bottom);
+      const shade=c.createLinearGradient(left,0,right,0);
+      shade.addColorStop(0,'#10090b55');shade.addColorStop(.24,'#150c0b22');
+      shade.addColorStop(.5,'#150c0b08');shade.addColorStop(.76,'#150c0b22');shade.addColorStop(1,'#10090b55');
+      c.fillStyle=shade;c.fillRect(left,gt,right-left,gb-gt);
+      this.galleryWalls(r,galleryTop,bottom);
+    }
     if(hall){
       const start=Math.max(top,hallTop),end=Math.min(bottom,hallBottom);
       if(end>start)this.fill(r,'wood',-CASTLE.hallHalfWidth-120,start,CASTLE.hallHalfWidth*2+240,end-start);
@@ -156,8 +246,7 @@ export class CastleView{
       if(bottom>hallTop-420&&top<hallBottom+240)this.hallBackdrop(r,layout);
     }
     // Border cells repeat without stretching the embroidery or floor motif.
-    for(let y=Math.floor(top/64)*64;y<=bottom;y+=64){
-      if(hall&&y<hallBottom)continue;
+    for(let y=Math.ceil(galleryTop/64)*64;!this.patterns.runner&&y<=bottom;y+=64){
       const width=carpet;
       r.blit('castle-tiles',4*32,0,32,32,-width+28,y+64,56,64,1);
       r.blit('castle-tiles',5*32,0,32,32,width-28,y+64,56,64,1);
@@ -165,7 +254,7 @@ export class CastleView{
     const props=castleProps(top,bottom,state).map(p=>inHall(p.y)?
       {...p,kind:'castle-hall-prop',index:p.kind==='column'?0:3,size:p.kind==='column'?350:190}:
       {...p,kind:'castle-prop',propKind:p.kind,index:propArt[p.kind]?.[0]??3,size:propArt[p.kind]?.[1]??146});
-    if(hall&&layout.doorBroken)props.push({kind:'castle-open-door',x:0,y:layout.doorY});
+    if(hall&&layout.doorBroken&&!r.arena)props.push({kind:'castle-open-door',x:0,y:layout.doorY});
     if(r.arena&&['forming','fighting'].includes(r.arena.phase)){
       const y=layout.doorY,[x,py]=r.at(-half,y),[right]=r.at(half,y);
       c.save();c.fillStyle='#211013';c.fillRect(x,py-10*r.zoom,right-x,20*r.zoom);
@@ -198,17 +287,13 @@ export class CastleView{
     const [index,size]=propArt[entity.propKind]||[entity.index,entity.size];
     const c=r.ctx;
     c.save();
-    // Candles retain a quiet warm halo; reduced motion preserves a fixed light.
-    if(entity.propKind==='column'||entity.propKind==='candelabra'){
-      const pulse=r.media.matches?1:.92+Math.sin(time*3+entity.y*.017)*.08;
-      const [x,y]=r.at(entity.x,entity.y-size*.6),radius=105*r.zoom;
-      const glow=c.createRadialGradient(x,y,0,x,y,radius);
-      glow.addColorStop(0,'#ffc77830');glow.addColorStop(1,'#ffc77800');
-      c.globalAlpha=pulse;c.fillStyle=glow;c.fillRect(x-radius,y-radius,radius*2,radius*2);
-    }
     const near=Math.hypot(entity.x-player.x,entity.y-player.y);
     c.globalAlpha=entity.y>player.y&&near<130?.65:1;
     r.blit('castle-props',index*128,0,128,128,entity.x,entity.y,size,size,.94,entity.x>0&&entity.propKind==='column');
+    if(entity.propKind==='column'||entity.propKind==='candelabra'){
+      const pulse=r.media.matches?1:.93+Math.sin(time*3+entity.y*.017)*.07;
+      this.light(r,entity.x,entity.y-size*.67,entity.propKind==='column'?100:133,pulse);
+    }
     if(entity.propKind==='candelabra')drawCandle(r,entity,time,GALLERY_FLAMES,128,.94,false);
     c.restore();
   }
@@ -216,28 +301,18 @@ export class CastleView{
   hallProp(r,entity,player,time){
     const c=r.ctx;
     c.save();
-    if(entity.index===3){
-      const pulse=r.media.matches?1:.96+Math.sin(time*2.5+entity.y*.017)*.04;
-      const [x,y]=r.at(entity.x,entity.y-entity.size*.61),radius=100*r.zoom;
-      const glow=c.createRadialGradient(x,y,0,x,y,radius);
-      glow.addColorStop(0,'#ffbf632b');glow.addColorStop(1,'#ffad5000');
-      c.globalAlpha=pulse;c.fillStyle=glow;c.fillRect(x-radius,y-radius,radius*2,radius*2);
-    }
     c.globalAlpha=entity.y>player.y&&Math.hypot(entity.x-player.x,entity.y-player.y)<150?.62:1;
     this.hallDecor(r,entity.index,entity.x,entity.y,entity.size,entity.size,entity.x>0);
     if(entity.index===3&&r.art.images['castle-hall-decor']){
       const meta=r.art.manifest.castleHall?.decor;
+      this.light(r,entity.x,entity.y-entity.size*.64,143,r.media.matches?1:.95+Math.sin(time*2.5+entity.y*.017)*.05);
       drawCandle(r,entity,time,HALL_FLAMES,meta?.frameSize||256,(meta?.anchor?.[1]??244)/(meta?.frameSize||256),entity.x>0);
     }
     c.restore();
   }
 
   monarchLight(r,x,y,time){
-    const c=r.ctx,[px,py]=r.at(x,y+7-CASTLE_HALL_VISUAL.monarchSize*.59),radius=128*r.zoom;
-    const glow=c.createRadialGradient(px,py,0,px,py,radius);
-    glow.addColorStop(0,'#ffd58a20');glow.addColorStop(.35,'#e6923510');glow.addColorStop(1,'#b04a1700');
-    c.save();c.globalAlpha=r.media.matches?1:.96+Math.sin(time*2)*.04;
-    c.fillStyle=glow;c.fillRect(px-radius,py-radius,radius*2,radius*2);c.restore();
+    this.light(r,x,y+7-CASTLE_HALL_VISUAL.monarchSize*.59,134,r.media.matches ? .77 : .77+Math.sin(time*2)*.07);
   }
 
   guide(r,state){

@@ -309,7 +309,7 @@ export class Renderer {
       this.blit('castle-hall-decor',512,intact?66:213,256,intact?190:43,
         cover.x,cover.y,intact?146:122,intact?height:32);
     }else this.blit('garden',128,intact?0:44,64,intact?64:20,cover.x,cover.y,102,intact?102:32);
-    if(!intact)return;
+    if(!intact||(kind==='castle'&&cover.hp===cover.maxHp))return;
     c.save();c.translate(x,y);c.scale(z,z);
     c.fillStyle='#172522';c.fillRect(-30,-height,60,7);
     c.fillStyle=cover.hp<cover.maxHp/2?'#e8a474':bar;
@@ -435,6 +435,7 @@ export class Renderer {
         this.blit(MAPS[this.map].props, entity.index * 64, 0, 64, 64, entity.x, entity.y, entity.size);
         c.globalAlpha = 1;
       } else if (entity.kind === 'hero') {
+          if(this.map==='castle')this.castleView.light(this,p.x+(state.player.facingX<-.1?-20:20),p.y-36,105,.72);
           this.actor(state.character, heroAnimation, p.x, p.y, CASTLE_HALL_VISUAL.heroSize, t, heroSince, state.player.facingX < -.1);
       } else if(entity.kind==='chest'){
         if(entity.mega&&this.art.images['mega-chest']){
@@ -460,11 +461,11 @@ export class Renderer {
           }
           c.restore();
         }
-        if(key==='boss-monarch'&&entity.kind!=='dead')this.castleView.monarchLight(this,point.x,point.y,t);
         this.actor(key, entity.kind === 'dead' ? 'death' : view.animation || 'walk',
           point.x, point.y, entity.kind==='dead'?entity.size:actorSize(entity), t, view.since || 0, view.flip,undefined,entity.kind==='dead'?undefined:view.attackFrame);
+        if(key==='boss-monarch'&&entity.kind!=='dead')this.castleView.monarchLight(this,point.x,point.y,t);
       }
-      if (!['hero', 'prop','castle-prop','castle-hall-prop','castle-door','castle-open-door', 'dead','chest','arena-tick'].includes(entity.kind) && (['guardian','arena-boss'].includes(entity.kind) || entity.elite || entity.hp < entity.maxHp)) {
+      if (entity.bossType!=='monarch' && !['hero', 'prop','castle-prop','castle-hall-prop','castle-door','castle-open-door', 'dead','chest','arena-tick'].includes(entity.kind) && (['guardian','arena-boss'].includes(entity.kind) || entity.elite || entity.hp < entity.maxHp)) {
         const point=this.pose(entity,'enemies');
         const [x, y] = this.at(point.x, point.y - entity.radius - 23);
         const width = round(entity.radius * 2 * z);
@@ -475,6 +476,7 @@ export class Renderer {
     }
     for (const shot of state.projectiles || []) {
       const point=this.pose(shot,'shots'),[x, y] = this.at(point.x, point.y);
+      if(shot.hostile&&this.map==='castle'&&this.castleView.projectile(this,shot,point))continue;
       if(shot.hostile&&this.enemyVfx.projectile(this,shot,point,t))continue;
       this.vfx.trail(this,shot,point,t);
       c.save(); c.translate(x, y);
