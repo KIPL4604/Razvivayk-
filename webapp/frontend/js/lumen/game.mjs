@@ -202,7 +202,7 @@ export function createGame(context) {
     if(!resumeSaved&&(!record().meta.unlocked.includes(character)||!mapAvailable(record().meta,map)))return;
     if(!resumeSaved&&record().run&&!window.confirm('Начать заново? Текущая экспедиция будет заменена.'))return;
     stopMenuMusic();
-    if(screen!=='lumen')setup();
+    if(screen!=='lumen')setup('play');
     const world=restored?.map||map,selected=restored?.character||character,ticket=++sceneTicket;
     const garden=world==='garden',late=Boolean(restored&&(restored.time>=120||restored.arena||restored.enemies.some(enemy=>['guardian','arena-boss'].includes(enemy.kind))));
     waitingForStart=true;clearInput();preview?.destroy();preview=null;
@@ -234,7 +234,8 @@ export function createGame(context) {
       const dialogue=story.play(scene,{hero:CHARACTERS[selected].name,heroId:selected,hold:true,onCancel:cancelLaunch,previewLandscape:garden});
       void prefetchWeaponChoices(upcomingUpgrade(run)?.choices||[]);
       const proceed=await dialogue;
-      if(!proceed||ticket!==sceneTicket||screen!=='lumen')return;
+      if(ticket!==sceneTicket||screen!=='lumen')return;
+      if(!proceed){cancelLaunch();return;}
       story.close();waitingForStart=false;
       state=run;
       art=result.value[0];readyArt.add(world+':'+selected);

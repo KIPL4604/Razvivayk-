@@ -76,7 +76,11 @@ async(page)=>{
   assert(await p.locator('#lumenStory').getAttribute('data-typing')==='false','reduced motion should show the full text');
   await p.locator('[data-story-action="cancel"]').click();assert(await p.locator('#lumenStory').isHidden(),'cancel did not close intro');
   assert(await p.evaluate(()=>!document.querySelector('#lumenSetupMount').inert),'cancel leaked inert state');
-  results.push('reduced motion and cancelled launch restore menu interaction');
+  await p.locator('[data-lumen-action="start"]').tap();
+  await p.locator('#lumenStory[data-phase="dialogue"]').waitFor();
+  await skip();
+  await p.locator('#lumenGameMount[data-map="quarry"] #lumenCanvas').waitFor();
+  results.push('reduced motion and cancelled launch restore menu interaction and allow the same map to start');
   assert(!errors.length,'JavaScript errors: '+JSON.stringify(errors));
   return {results,errors,checkpointScope:'Boss/reward scenes use explicitly prepared valid snapshots in a fresh isolated context; opening and controls use the real app.'};
  }finally{await context.close();}
