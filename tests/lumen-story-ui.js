@@ -31,17 +31,17 @@ async(page)=>{
    }
   },{map,mode});
   await p.locator('[data-lumen-action="open"]').click();
-  if(mode==='normal'){await p.locator('.lumen-menu-nav [data-lumen-value="play"]').click();await p.locator('[data-lumen-action="start"]').click();}
+  if(mode==='normal'){await p.locator('.lumen-title-nav [data-lumen-value="play"]').click();await p.locator('[data-lumen-action="start"]').click();}
   else await p.locator('[data-lumen-action="resume"]').click();
   await p.locator('#lumenStory:not([hidden])').waitFor();
  }
  async function skip(){await p.locator('#lumenStory [data-story-action="skip"]').click();}
  try{
-  await setup();await p.locator('.lumen-story-hero').tap();
+  await setup();await p.locator('.lumen-story-cast').tap();
   assert(await p.locator('#lumenStory').getAttribute('data-typing')==='false','touch must reveal the whole line');
-  assert((await p.locator('#lumenStoryCount').innerText()).startsWith('01'),'revealing must not change the line');
-  await p.locator('[data-story-action="advance"]').tap();assert((await p.locator('#lumenStoryCount').innerText()).startsWith('02'),'second tap advances');
-  await p.keyboard.press('Enter');assert((await p.locator('#lumenStoryCount').innerText()).startsWith('02'),'keyboard reveals without skipping');
+  assert((await p.locator('#lumenStoryCount').innerText()).startsWith('1 из'),'revealing must not change the line');
+  await p.locator('[data-story-action="advance"]').tap();assert((await p.locator('#lumenStoryCount').innerText()).startsWith('2 из'),'second tap advances');
+  await p.keyboard.press('Enter');assert((await p.locator('#lumenStoryCount').innerText()).startsWith('2 из'),'keyboard reveals without skipping');
   await skip();await p.locator('#lumenCanvas').waitFor();await p.keyboard.press('Escape');await p.locator('#lumenOverlay [data-lumen-action="exit"]').click();
   results.push('native touch and keyboard reveal/advance, skip, real game, pause and exit');
 

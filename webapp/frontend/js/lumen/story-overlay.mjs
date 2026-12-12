@@ -1,5 +1,7 @@
 import {assetURL,loadSceneDetail} from './preload.mjs?v=last-beacon-1';
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const portraitPoses={resolve:0,anger:25,shock:50,fear:75,relief:100};
+const portrait=(id,side)=>id?`<span class="lumen-story-figure" data-portrait="${side}" data-present="false"><i style="--portrait-sheet:url('${assetURL('expressions/'+id+'.webp')}')"></i></span>`:'';
 const loadStatus={
  manifest:'Получаем список ресурсов',download:'Спасибо, что ждёшь. Готовим мир для твоей экспедиции.',
  waiting:'Данные пока не поступают',offline:'Нет связи. Ждём подключения',
@@ -14,7 +16,7 @@ export class StoryOverlay{
   this.media=matchMedia('(prefers-reduced-motion: reduce)');
   this.root.addEventListener('click',event=>{
    const action=event.target.closest('[data-story-action]')?.dataset.storyAction;
-   if(!action){if(this.root.dataset.phase==='dialogue'&&event.target.closest('.lumen-story-stage,.lumen-story-copy')){event.preventDefault();event.stopPropagation();this.advance();}return;}
+   if(!action){if(this.root.dataset.phase==='dialogue'&&event.target.closest('.lumen-story-cast,.lumen-story-copy')){event.preventDefault();event.stopPropagation();this.advance();}return;}
    event.preventDefault();event.stopPropagation();
    if(action==='advance')this.advance();else if(action==='skip')this.finish();else if(action==='cancel')this.cancel();else if(action==='retry')this.retry?.();
   });
@@ -32,6 +34,7 @@ export class StoryOverlay{
  }
  get active(){return !this.root.hidden;}
  wait(onCancel){
+  delete this.root.dataset.sceneKind;
   this.close();this.lastProgress=null;this.onCancel=onCancel;this.hold=true;this.previousFocus=document.activeElement;
   this.inert=[...document.querySelectorAll('#lumenGameMount,#lumenSetupMount')].map(el=>[el,el.inert]);this.inert.forEach(([el])=>el.inert=true);
   this.root.hidden=false;this.root.dataset.phase='loading';
@@ -43,15 +46,16 @@ export class StoryOverlay{
   this.inert=[...document.querySelectorAll('#lumenGameMount,#lumenSetupMount')].map(el=>[el,el.inert]);this.inert.forEach(([el])=>el.inert=true);
   this.root.style.setProperty('--story-accent',scene.accent);this.root.hidden=false;this.root.dataset.phase='dialogue';
   const world=scene.map||'garden',smallLandscape=assetURL('story-world-'+world+'-small.webp');
-  this.root.dataset.world=world;this.root.dataset.silhouette=String(scene.silhouette);
+  this.root.dataset.world=world;this.root.dataset.silhouette=String(scene.silhouette);this.root.dataset.sceneKind=scene.kind||'story';
   this.root.innerHTML=`<div class="lumen-story-shell" role="dialog" aria-modal="true" aria-labelledby="lumenStoryTitle" data-lumen-scroll>
-   <header class="lumen-story-header"><span>ЛЮМЕН <i>/</i> ${escape(scene.world)}</span><button type="button" data-story-action="skip">Пропустить <span aria-hidden="true">↗</span></button></header>
+   <header class="lumen-story-header"><span>${escape(scene.world)}</span><button type="button" data-story-action="skip">${scene.kind==='ultimate'?'Пропустить реплики':'Пропустить'} <span aria-hidden="true">↗</span></button></header>
    <div class="lumen-story-landscape" aria-hidden="true"><picture><source media="(max-width:767px)" srcset="${smallLandscape}"><img src="${previewLandscape?smallLandscape:assetURL('story-world-'+world+'.webp')}" alt="" width="1536" height="1024" fetchpriority="low"></picture>${scene.silhouette?`<img class="lumen-story-foreshadow" src="${assetURL('story-'+scene.portrait+'.png')}" alt="" width="384" height="384">`:''}</div>
-   <div class="lumen-story-heading"><p class="lumen-story-chapter">ГЛАВА I <span>ПРОПАВШАЯ ЭКСПЕДИЦИЯ</span></p><h2 id="lumenStoryTitle">${escape(scene.title)}</h2></div>
+   <div class="lumen-story-heading"><p class="lumen-story-chapter">${scene.kind==='ultimate'?'Ульта':'Пропавшая экспедиция'}</p><h2 id="lumenStoryTitle">${escape(scene.title)}</h2></div>
+   <div class="lumen-story-cast" aria-hidden="true">${portrait(heroId,'hero')}${portrait(scene.portrait,'partner')}</div>
    <div class="lumen-story-copy">
     <button type="button" class="lumen-story-line" data-story-action="advance">
-     <span class="lumen-story-turn is-partner" data-side="partner"><span class="lumen-story-bubble" hidden><span class="lumen-story-speaker"></span><span class="lumen-story-words" aria-hidden="true"><span class="lumen-story-measure"></span><span class="lumen-story-typed"></span></span><span class="lumen-story-caret" aria-hidden="true">▾</span></span><span class="lumen-story-stage${scene.silhouette?' is-silhouette':''}" aria-hidden="true"><img src="${assetURL('story-'+scene.portrait+'.png')}" alt="" width="384" height="384"></span><span class="lumen-story-radio" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 16h24v21H12zM17 16l15-9M18 24h12M18 29h7M30 31h1" stroke="currentColor" stroke-width="2"/><path d="M8 9C3 15 3 25 8 31M40 9c5 6 5 16 0 22" stroke="currentColor" stroke-width="1.5"/></svg><span>СВЯЗЬ</span></span></span>
-     <span class="lumen-story-turn is-hero" data-side="hero"><img class="lumen-story-hero" src="${assetURL('story-hero-'+escape(heroId)+'.png')}" alt="" width="192" height="256"><span class="lumen-story-bubble" hidden><span class="lumen-story-speaker"></span><span class="lumen-story-words" aria-hidden="true"><span class="lumen-story-measure"></span><span class="lumen-story-typed"></span></span><span class="lumen-story-caret" aria-hidden="true">▾</span></span></span>
+     <span class="lumen-story-turn is-partner" data-side="partner"><span class="lumen-story-bubble" hidden><span class="lumen-story-speaker"></span><span class="lumen-story-words" aria-hidden="true"><span class="lumen-story-measure"></span><span class="lumen-story-typed"></span></span><span class="lumen-story-caret" aria-hidden="true">▾</span></span><span class="lumen-story-radio" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 16h24v21H12zM17 16l15-9M18 24h12M18 29h7M30 31h1" stroke="currentColor" stroke-width="2"/><path d="M8 9C3 15 3 25 8 31M40 9c5 6 5 16 0 22" stroke="currentColor" stroke-width="1.5"/></svg><span>СВЯЗЬ</span></span></span>
+     <span class="lumen-story-turn is-hero" data-side="hero"><span class="lumen-story-bubble" hidden><span class="lumen-story-speaker"></span><span class="lumen-story-words" aria-hidden="true"><span class="lumen-story-measure"></span><span class="lumen-story-typed"></span></span><span class="lumen-story-caret" aria-hidden="true">▾</span></span></span>
     </button><p class="sr-only" id="lumenStoryAccessible" aria-live="polite" aria-atomic="true"></p>
     <div class="lumen-story-footer"><span id="lumenStoryCount"></span><span id="lumenStoryHint">Нажми, чтобы раскрыть реплику</span></div>
    </div><div class="lumen-story-loading" hidden><span class="lumen-story-kicker">ПОДГОТОВКА ЭКСПЕДИЦИИ</span><h2 id="lumenLoadTitle">Подождите…</h2><p id="lumenLoadPhase" role="status">Загружаем мир</p><div class="lumen-story-progress" role="progressbar" aria-label="Загрузка графики мира" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><div class="lumen-story-load-meta"><strong id="lumenLoadPercent">0%</strong><span id="lumenLoadEta">Оцениваем время…</span></div><button type="button" data-story-action="retry" hidden>Повторить загрузку</button></div>
@@ -67,20 +71,37 @@ export class StoryOverlay{
  renderLine(){
   cancelAnimationFrame(this.raf);const line=this.scene.lines[this.index],speaker=line.speaker==='hero'?this.hero:line.speaker;
   const side=line.speaker==='hero'?'hero':'partner';this.root.dataset.speaker=side;
-  this.lastLines[side]={speaker,text:line.text,radio:side==='partner'&&line.speaker!==this.scene.bossName};
+  const emotion=line.emotion||(line.text.includes('!')?'anger':line.text.endsWith('?')?'shock':'resolve');
+  const image=line.portrait||(side==='partner'&&line.speaker===this.scene.bossName?this.scene.portrait:null);
+  this.lastLines[side]={speaker,text:line.text,emotion,image,radio:side==='partner'&&!image};
   this.root.dataset.radio=String(Boolean(this.lastLines.partner?.radio));
+  for(const figure of this.root.querySelectorAll('[data-portrait]')){
+   const last=this.lastLines[figure.dataset.portrait],active=figure.dataset.portrait===side;
+   figure.dataset.present=String(Boolean(last&&!last.radio));
+   figure.dataset.active=String(active);
+   if(last){
+    figure.dataset.emotion=last.emotion;
+    figure.style.setProperty('--portrait-offset',`${portraitPoses[last.emotion]??0}%`);
+    if(last.image&&figure.dataset.image!==last.image){
+     figure.dataset.image=last.image;
+     figure.querySelector('i').style.setProperty('--portrait-sheet',`url('${assetURL('expressions/'+last.image+'.webp')}')`);
+    }
+   }
+  }
   this.root.querySelectorAll('#lumenStoryText,#lumenStorySpeaker').forEach(el=>el.removeAttribute('id'));
   for(const turn of this.root.querySelectorAll('[data-side]')){
    const active=turn.dataset.side===side,previous=this.lastLines[turn.dataset.side],bubble=turn.querySelector('.lumen-story-bubble');
    turn.classList.toggle('is-active',active);bubble.hidden=!previous;if(!previous)continue;
+   turn.dataset.emotion=previous.emotion;
    turn.querySelector('.lumen-story-speaker').textContent=previous.speaker;
    turn.querySelector('.lumen-story-measure').textContent=previous.text;turn.querySelector('.lumen-story-typed').textContent=previous.text;
    if(active){turn.querySelector('.lumen-story-speaker').id='lumenStorySpeaker';turn.querySelector('.lumen-story-typed').id='lumenStoryText';}
   }
   this.root.querySelector('#lumenStoryAccessible').textContent=speaker+': '+line.text;
-  this.root.querySelector('#lumenStoryCount').textContent=`${String(this.index+1).padStart(2,'0')} / ${String(this.scene.lines.length).padStart(2,'0')}`;
+  this.root.querySelector('#lumenStoryCount').textContent=`${this.index+1} из ${this.scene.lines.length}`;
   this.letters=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('ru',{granularity:'grapheme'}).segment(line.text)].map(part=>part.segment):Array.from(line.text);
-  this.visible=this.media.matches?this.letters.length:0;this.paintText();let previous=performance.now(),elapsed=0;
+  const reduced=this.media.matches||document.documentElement.dataset.menuMotion==='off';
+  this.visible=reduced?this.letters.length:0;this.paintText();let previous=performance.now(),elapsed=0;
   const tick=now=>{if(!this.active||this.root.dataset.phase!=='dialogue')return;if(!document.hidden)elapsed+=Math.min(60,now-previous);previous=now;if(!document.hidden){this.visible=Math.min(this.letters.length,Math.floor(elapsed/24));this.paintText();}if(this.visible<this.letters.length)this.raf=requestAnimationFrame(tick);};
   if(this.visible<this.letters.length)this.raf=requestAnimationFrame(tick);
  }

@@ -4,6 +4,14 @@ import {waveAt} from './progression.mjs';
 export const CASTLE=Object.freeze({halfWidth:360,segmentLength:1600,carpetHalfWidth:120,
   bossY:-2000,hallHalfWidth:864,hallHalfHeight:650,gateY:-1280,triggerRadius:510});
 export const CASTLE_DOOR_HP=6000;
+export const CASTLE_TROOP_LIMIT=10;
+export const CASTLE_SENTRY_SPECS=Object.freeze({
+  'palace-guard':Object.freeze({x:-282,dy:135,maxHp:365,radius:16,damage:12,value:12}),
+  'wax-servant':Object.freeze({x:282,dy:210,maxHp:285,radius:13,damage:9,value:12}),
+});
+export const isCastleTroop=e=>['palace-guard','wax-servant','paper-moth'].includes(e.kind);
+export const isHallSentry=(state,e)=>state.arena?.kind==='castle'&&Object.hasOwn(CASTLE_SENTRY_SPECS,e.kind);
+export const castleWave=wave=>({...wave,count:wave.kind==='opening'?1:wave.kind==='harvest'?3:2,interval:wave.kind==='opening'?.92:1.04});
 const GUARD_REACH=130,GUARD_WIDTH=28,WAX_REACH=72,WAX_RADIUS=24;
 export const MOTH_SPREAD=.23;
 const TAU=Math.PI*2;
@@ -119,21 +127,23 @@ export function validateCastle(value,state){
     door.speed===0&&door.damage===0&&door.value===0&&door.guardianStage===0;
 }
 export function castleCreatureStats(kind,wave){
-  if(wave.kind==='harvest')return {hp:12,radius:10,speed:40,damage:3};
-  if(wave.kind==='opening')return {hp:18,radius:10,speed:47,damage:7};
+  if(wave.kind==='harvest')return {hp:kind==='palace-guard'?78:60,radius:11,speed:36,damage:4};
+  if(wave.kind==='opening')return {hp:kind==='palace-guard'?36:25,radius:10,speed:40,damage:7};
   const s=wave.stage;
-  if(kind==='palace-guard')return {hp:wave.kind==='opening'?24:88+s*25,radius:16,speed:39+s*2,damage:13};
-  if(kind==='wax-servant')return {hp:wave.kind==='opening'?18:52+s*15,radius:13,speed:32+s,damage:10};
-  return {hp:wave.kind==='opening'?16:35+s*12,radius:11,speed:65+s*2,damage:7};
+  if(kind==='palace-guard')return {hp:135+s*34,radius:16,speed:36+s*2,damage:13};
+  if(kind==='wax-servant')return {hp:96+s*21,radius:13,speed:30+s,damage:10};
+  return {hp:75+s*16,radius:11,speed:56+s*2,damage:7};
 }
 export function updateCastleEnemy(state,e,dt,{hurt,effect,limits}){
-  if(!['palace-guard','wax-servant','paper-moth'].includes(e.kind))return false;
+  if(!isCastleTroop(e))return false;
   e.hitFlash=Math.max(0,e.hitFlash-dt);e.slowTime=Math.max(0,e.slowTime-dt);
   if(e.attackFlash)e.attackFlash=Math.max(0,e.attackFlash-dt);
-  // Opening (24HP after map scaling) and harvest (12HP) survivors remain
+  // Opening and harvest survivors remain
   // harmless melee creatures when the next pressure wave starts. Otherwise
   // an entire surviving harvest would turn into casters on the same tick.
-  const active=waveAt(state.time).kind==='pressure'&&e.maxHp>30;
+  const sentry=isHallSentry(state,e);
+  if(sentry&&state.arena.phase!=='fighting')return true;
+  const active=sentry||waveAt(state.time).kind==='pressure'&&e.maxHp>90;
   if(!active)e.actionTimer=0;
   const previous=e.actionTimer||0;
   e.actionTimer=Math.max(0,previous-dt);e.fireTimer=Math.max(0,e.fireTimer-dt);
@@ -164,16 +174,19 @@ export function updateCastleEnemy(state,e,dt,{hurt,effect,limits}){
           life:4,hostile:true,weapon:'hostile',pierce:0,hits:[],returning:false});
       }
     }
-    e.fireTimer=guard?2.5:3.4;
+    e.fireTimer=sentry?4:guard?2.5:3.4;
     return true;
   }
-  if(active&&e.fireTimer<=0&&distance<(guard?GUARD_REACH+5:350)){
+  if(active&&e.fireTimer<=0&&distance<(guard?GUARD_REACH+5:sentry?150:330)&&
+    (sentry||!state.enemies.some(other=>other!==e&&other.hp>0&&isCastleTroop(other)&&other.actionTimer>0&&
+      Math.hypot(state.player.x-other.x,state.player.y-other.y)<370))){
     e.phase=(Math.atan2(dy,dx)+TAU)%TAU;e.actionTimer=wax?.8:.65;
     if(guard)emit('charge',e.x,e.y,GUARD_WIDTH,e.actionTimer,e.x+Math.cos(e.phase)*GUARD_REACH,e.y+Math.sin(e.phase)*GUARD_REACH);
     else if(wax)emit('warning',e.x+Math.cos(e.phase)*WAX_REACH,e.y+Math.sin(e.phase)*WAX_REACH,30,e.actionTimer);
     else emit('warning',e.x,e.y,45,e.actionTimer);
     return true;
   }
+  if(sentry)return true;
   const spacing=e.kind==='paper-moth'?(distance<155?-.5:distance<270?.15:1):distance<65?0:1;
   const sway=e.kind==='paper-moth'?Math.sin(state.time*2.6+e.id)*.6:0;
   const amount=e.speed*dt*(e.slowTime>0?.58:1)*spacing;

@@ -2,6 +2,7 @@ import {arenaCover,strikeArenaCover} from './arena-cover.mjs';
 
 const TAU=Math.PI*2;
 export const BOSS_IMPACTS=Object.freeze(['brambles','boulder','glass-cross']);
+export const MONARCH_INNER_RING_SPEED=.83;
 export const glassCrossHalfWidth=radius=>radius*.19;
 const brambles=Object.freeze({kind:'brambles',radius:75,range:490,damage:19,windup:1.7,cooldown:3.1});
 const boulder=Object.freeze({kind:'boulder',radius:81,range:550,damage:28,windup:1.82,flight:.77,cooldown:3.3});
@@ -172,8 +173,10 @@ export function updateBossAttacks(state,enemy,dt,{hurt,effect,limits}){
         const offset=radial?n/count*TAU:attack.kind==='spiral'?-1.8+n*.27:(n-(count-1)/2)*attack.spread;
         if(attack.kind==='ring'&&Math.min(offset,TAU-offset)<.56)continue;
         const angle=enemy.phase+offset;
-        const speed=attack.speed*(raging?1.15:1);
-        const start=['monarch','rootwarden','overseer'].includes(enemy.bossType)?enemy.radius+12+(attack.kind==='spiral'?n*2:0):0;
+        const innerRing=enemy.bossType==='monarch'&&attack.kind==='ring'&&n%2===1;
+        const speed=attack.speed*(raging?1.15:1)*(innerRing?MONARCH_INNER_RING_SPEED:1);
+        const outsideBonus=enemy.bossType==='monarch'&&attack.kind==='ring'&&!innerRing?68:0;
+        const start=['monarch','rootwarden','overseer'].includes(enemy.bossType)?enemy.radius+12+(attack.kind==='spiral'?n*2:outsideBonus):0;
         state.projectiles.push({id:state.nextId++,x:enemy.x+Math.cos(angle)*start,y:enemy.y+Math.sin(angle)*start,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
           radius:6,damage:attack.damage,life:4,hostile:true,weapon:'hostile',pierce:0,hits:[],returning:false});
       }

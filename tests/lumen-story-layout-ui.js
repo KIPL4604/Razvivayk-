@@ -7,10 +7,10 @@ async(page)=>{
   try{
    await p.goto('http://127.0.0.1:8081');
    await p.evaluate(async map=>{const {normalizeMeta}=await import('/static/js/lumen/economy.mjs');saved.lumen={meta:normalizeMeta({clearedMaps:['garden','quarry']}),selection:{map,character:'scout'}};},map);
-   await p.locator('[data-lumen-action="open"]').click();await p.locator('.lumen-menu-nav [data-lumen-value="play"]').click();await p.locator('[data-lumen-action="start"]').click();
+   await p.locator('[data-lumen-action="open"]').click();await p.locator('.lumen-title-nav [data-lumen-value="play"]').click();await p.locator('[data-lumen-action="start"]').click();
    await p.locator('#lumenStory:not([hidden])').waitFor();await p.locator('[data-story-action="advance"]').click();await p.evaluate(()=>document.fonts.ready);
-   const layout=await p.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,portrait:document.querySelector('.lumen-story-stage img').naturalWidth,focus:document.activeElement.dataset.storyAction}));
-   if(layout.overflow||layout.portrait!==384||errors.length)throw Error(JSON.stringify({width,layout,errors}));
+   const layout=await p.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,portrait:document.querySelector('[data-portrait=hero] i')?.style.getPropertyValue('--portrait-sheet')||'',focus:document.activeElement.dataset.storyAction}));
+   if(layout.overflow||!layout.portrait.includes('expressions/scout.webp')||errors.length)throw Error(JSON.stringify({width,layout,errors}));
    await p.screenshot({path:out+`/iteration2-intro-${map}-${width}x${height}.png`});
    await p.keyboard.press('Tab');if(await p.evaluate(()=>document.activeElement.dataset.storyAction)!=='cancel')throw Error('dialogue Tab focus');
    await p.keyboard.press('Tab');if(await p.evaluate(()=>document.activeElement.dataset.storyAction)!=='skip')throw Error('dialogue focus wrap');

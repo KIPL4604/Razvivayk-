@@ -12,7 +12,8 @@ import {normalizeTraining,validTraining} from './training.mjs';
 import {startArena,updateArena,enforceArenaBoundary,bossDeath,markArenaChestOpened,validateArena,upgradeArenaLayout} from './arena.mjs';
 import {BOSS_IMPACTS,GARDEN_GUARDIANS,updateBossAttacks,validateBossFields} from './bosses.mjs';
 import {arenaCover,gardenFinalReady,strikeArenaCover} from './arena-cover.mjs';
-import {CASTLE,createCastle,castleLayout,ensureCastleExit,breakCastleDoor,updateCastleGoal,castleColliders,constrainCastleEntity,validateCastle,castleCreatureStats,updateCastleEnemy} from './castle.mjs';
+import {CASTLE,CASTLE_TROOP_LIMIT,createCastle,castleLayout,ensureCastleExit,breakCastleDoor,updateCastleGoal,castleColliders,constrainCastleEntity,validateCastle,castleCreatureStats,updateCastleEnemy,castleWave,isCastleTroop,isHallSentry} from './castle.mjs';
+import {chargeUltimate,insideUltimate,newUltimate,planUltimate,restoreUltimate,ultimateDamage,ULTIMATE_MAX} from './ultimate.mjs';
 
 export const DURATION = 480; // Historical benchmark for older harnesses; no time limit.
 export const LIMITS = Object.freeze({ enemies: 240, projectiles: 100, gems: 220, effects: 80, zones:24, chests:12 });
@@ -76,7 +77,7 @@ export function createRun({ seed = 0x1a71be, character = 'scout',runId,map='gard
     character: selected, time: 0, status: 'playing', endReason: '',
     player: { x: 0, y: 0, hp: CHARACTERS[selected].hp, maxHp: CHARACTERS[selected].hp,
       speed: CHARACTERS[selected].speed, radius: 13, invulnerable: 0, facingX: 0, facingY: -1 },
-    enemies: [], projectiles: [], gems: [], effects: [],
+    enemies: [], projectiles: [], gems: [], effects: [],ultimate:newUltimate(),
     level: 1, xp: 0, xpNext: xpForLevel(1), kills: 0, choices: [], upgrades: {[CHARACTERS[selected].weapon]:1},
     zones:[],chests:[],coinsEarned:0,openedChests:0,lootLog:[],spawnedElites:0,attackSerial:0,
     weaponTimers:Object.fromEntries(WEAPON_IDS.map(id=>[id,0])),
@@ -119,7 +120,7 @@ function hit(state, enemy, amount, push = 0,weapon) {
   enemy.hp -= amount;
   enemy.hitFlash = 0.12;
   if(weapon&&own(WEAPONS,weapon)&&state.effects.length<LIMITS.effects-8){effect(state,'impact',enemy.x,enemy.y,Math.min(48,enemy.radius+9),.22);state.effects.at(-1).weapon=weapon;}
-  if (push&&!['arena-boss','castle-door'].includes(enemy.kind)) {
+  if (push&&!['arena-boss','castle-door'].includes(enemy.kind)&&!isHallSentry(state,enemy)) {
     const dx = enemy.x - state.player.x;
     const dy = enemy.y - state.player.y;
     const distance = Math.hypot(dx, dy) || 1;
@@ -167,6 +168,7 @@ function hurt(state, damage, grace=.3) {
 }
 
 function spawn(state, guardianStage = 0, wave = waveAt(state.time),elite=false) {
+  if(state.map==='castle'&&!guardianStage&&state.enemies.filter(e=>e.hp>0&&isCastleTroop(e)).length>=CASTLE_TROOP_LIMIT)return;
   if (state.enemies.length >= LIMITS.enemies) {
     if (!guardianStage&&!elite) return;
     let index = -1;
@@ -197,7 +199,8 @@ function spawn(state, guardianStage = 0, wave = waveAt(state.time),elite=false) 
     : state.map==='castle'?castleCreatureStats(kind,wave):creatureStats(kind,wave);
   if(elite){base.hp=700+wave.stage*150;base.radius=22;base.speed=48;base.damage=16;}
   if(wave.kind!=='harvest'||guardianStage||elite)base.hp=Math.round(base.hp*MAPS[state.map].hp);
-  const value=crystalLoot(base.hp,guardianStage).value;
+  const usualXp=crystalLoot(base.hp,guardianStage).value;
+  const value=state.map==='castle'&&!guardianStage&&!elite?(wave.kind==='opening'?5:wave.kind==='harvest'?21:Math.max(72,usualXp*4)):usualXp;
   state.enemies.push({ id: state.nextId++, kind, x: state.player.x + Math.cos(angle) * range,
     y: state.player.y + Math.sin(angle) * range, ...base, value, maxHp: base.hp,
     phase: random(state) * TAU, hitFlash: 0, guardianStage, fireTimer: 2.8,elite,slowTime:0,actionTimer:0 });
@@ -447,6 +450,10 @@ function tick(state, input, dt) {
     startArena(state,{effect});
   }
   state.time += dt;
+  if(state.ultimate.charge<ULTIMATE_MAX&&(!state.arena||state.arena.phase==='fighting')&&
+    state.enemies.some(e=>e.hp>0&&e.kind!=='arena-tick'&&distanceSquared(e,state.player)<620**2)){
+    chargeUltimate(state,dt);
+  }
   const player = state.player;
   player.invulnerable = Math.max(0, player.invulnerable - dt);
   state.relicState.surge=Math.max(0,state.relicState.surge-dt);
@@ -461,7 +468,9 @@ function tick(state, input, dt) {
   if(state.arena){updateArena(state,dt,{hit,hurt,effect,limits:LIMITS});if(state.status!=='playing')return;enforceArenaBoundary(state,{hurt,effect});if(state.status!=='playing')return;}
   const wind=player.hp>=player.maxHp?1+rank(state,'compass')*.05:1;
   const cover=arenaCover(state.arena);
-  const bodies=state.map==='castle'?[...state.enemies,...castleColliders(player.y-180,player.y+180,state),...cover]
+  // The narrow gallery keeps scenery and bosses solid. Regular troops deal
+  // contact damage, but a group cannot seal the player's only exit.
+  const bodies=state.map==='castle'?[...state.enemies.filter(e=>!isCastleTroop(e)),...castleColliders(player.y-180,player.y+180,state),...cover]
     :cover.length?[...state.enemies,...cover]:state.enemies;
   movePlayer(player,bodies,input.x*player.speed*dt*wind,input.y*player.speed*dt*wind);
   if(state.map==='castle'){
@@ -487,17 +496,17 @@ function tick(state, input, dt) {
   }
   state.spawnTimer -= dt;
   if (state.spawnTimer <= 0) {
-    const wave=waveAt(state.time);
+    const wave=state.map==='castle'?castleWave(waveAt(state.time)):waveAt(state.time);
     for (let i = 0; i < wave.count; i += 1) spawn(state,0,wave);
     state.spawnTimer += wave.interval;
   }
   }
   if(!state.arena||state.arena.phase==='fighting')updateWeapons(state, dt, {hit,effect,limits:LIMITS});
   creatures(state, dt);
-  separateCrowd(state.enemies,player);
+  separateCrowd(state.arena?.kind==='castle'?state.enemies.filter(e=>!isHallSentry(state,e)):state.enemies,player);
   if(state.map==='castle'){
     constrainCastleEntity(player,state);
-    for(const e of state.enemies)if(!['arena-boss','castle-door'].includes(e.kind))constrainCastleEntity(e,state,Math.min(45,e.radius+12));
+    for(const e of state.enemies)if(!['arena-boss','castle-door'].includes(e.kind)&&!isHallSentry(state,e))constrainCastleEntity(e,state,Math.min(45,e.radius+12));
   }
   const contacts=state.arena?.phase==='forming'?[]:touchingEnemies(state);
   if(state.contactTimer<=0&&contacts.length&&hurt(state,contactDamage(contacts),.2)){
@@ -554,6 +563,22 @@ export function chooseUpgrade(state, id) {
 
 // JSON round-trip intentionally removes aliases: the caller cannot mutate a running
 // game through a save object. restore() whitelists all fields before using them.
+export function releaseUltimate(state){
+  const plan=planUltimate(state);
+  if(!plan)return null;
+  const {ultimate,player}=state,damage=ultimateDamage(state);
+  ultimate.charge=0;ultimate.casts++;
+  ultimate.scars.push({x:plan.x,y:plan.y,aim:plan.aim,character:plan.character});
+  if(ultimate.scars.length>4)ultimate.scars.shift();
+  player.invulnerable=Math.max(player.invulnerable,.6);
+  state.projectiles=state.projectiles.filter(shot=>!shot.hostile||!insideUltimate(plan,shot));
+  const targets=state.enemies.filter(enemy=>enemy.kind!=='arena-tick'&&insideUltimate(plan,enemy));
+  for(const enemy of targets)if(enemy.kind!=='arena-boss')hit(state,enemy,damage,105);
+  for(const enemy of targets)if(enemy.kind==='arena-boss')hit(state,enemy,damage);
+  state.enemies=state.enemies.filter(enemy=>enemy.hp>0);
+  return plan;
+}
+
 export function serialize(state) { return JSON.parse(JSON.stringify(state)); }
 
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -649,6 +674,9 @@ export function restore(snapshot) {
       if (!Array.isArray(snapshot[collection]) || snapshot[collection].length > limit) return null;
     }
     const state = createRun({ seed: snapshot.seed, character: snapshot.character,runId:snapshot.runId,map:snapshot.map,training:snapshot.training });state.upgrades={};
+    const ultimate=restoreUltimate(snapshot.ultimate);
+    if(!ultimate)return null;
+    state.ultimate=ultimate;
     for (const [id, value] of Object.entries(snapshot.upgrades)) {
       if (!CATALOG.has(id) || !integer(value, 1, CATALOG.get(id).max)) return null;
       state.upgrades[id] = value;

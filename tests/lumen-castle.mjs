@@ -77,7 +77,8 @@ test('level45 creates an exit ahead, holds the level cap and requires breaking t
   breach(s);roundTrip(s);s.player.y=hallY+CASTLE.triggerRadius+30;step(s,{},dt);assert.equal(s.arena,null);
   s.player.y=hallY+CASTLE.triggerRadius-5;step(s,{},dt);
   assert.equal(s.castle.phase,'arena');assert.equal(s.arena.kind,'castle');assert.equal(castleGuidance(s),null);
-  assert.equal(s.enemies.length,1);assert.equal(s.enemies[0].bossType,'monarch');assert.equal(s.enemies[0].radius,100);
+  assert.deepEqual(s.enemies.map(enemy=>enemy.kind),['arena-boss','palace-guard','wax-servant']);
+  assert.equal(s.enemies[0].bossType,'monarch');assert.equal(s.enemies[0].radius,100);
   assert.equal(s.enemies[0].hp,52000);assert(!s.enemies.some(e=>e.kind==='arena-tick'));roundTrip(s);
 });
 
@@ -125,7 +126,7 @@ test('corridor walls and furniture block movement while the pre45 corridor is in
 test('castle spawns its own normal inhabitants and both mini-boss identities',()=>{
   const seen=new Set();
   for(let seed=1;seed<=18;seed++){
-    const s=createRun({map:'castle',seed});s.spawnTimer=0;step(s,{},dt);
+    const s=createRun({map:'castle',seed:Math.imul(seed,0x9e3779b9)});s.spawnTimer=0;step(s,{},dt);
     for(const e of s.enemies){assert(['palace-guard','wax-servant','paper-moth'].includes(e.kind));seen.add(e.kind);}
     roundTrip(s);
   }
@@ -210,7 +211,7 @@ test('version9 castle exploring, guidance and active boss saves migrate without 
   }
   const live=fight();live.enemies[0].hp-=1789;live.enemies[0].fireTimer=1.25;
   const old=serialize(live),shift=-2000-old.arena.y;old.version=9;old.castle={phase:'arena',targetX:0,targetY:-2000};
-  old.arena.y=-2000;old.player.y+=shift;old.enemies[0].y=-2000;
+  old.arena.y=-2000;old.player.y+=shift;old.enemies=old.enemies.filter(e=>e.kind==='arena-boss');old.enemies[0].y=-2000;
   // Cosmetic effects are not part of the boss/saving-state claim.
   old.effects=[];old.projectiles=[];
   const migrated=restore(old);assert(migrated);assert.equal(migrated.castle.hallY,-2000);

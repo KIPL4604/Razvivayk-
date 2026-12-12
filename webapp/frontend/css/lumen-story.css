@@ -77,3 +77,79 @@
 #lumenStory:is([data-phase=loading],[data-phase=error]) .lumen-story-loading{grid-area:2/1;margin:0 auto}
 #lumenStory:is([data-phase=loading],[data-phase=error]) .lumen-story-back{grid-area:3/1;justify-self:center;width:min(100%,580px);text-align:left}
 @media(prefers-reduced-motion:reduce){#lumenStory *{scroll-behavior:auto!important;transition:none!important}}
+
+.lumen-story-cast {
+  position: relative;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: end;
+  width: min(100%,1080px);
+  min-height: clamp(132px,28dvh,320px);
+  margin: 0 auto -12px;
+  overflow: clip;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lumen-story-figure {
+  --entry: -34%;
+  display: block;
+  width: min(94%,400px);
+  max-height: min(33dvh,350px);
+  aspect-ratio: 1;
+  align-self: end;
+  justify-self: start;
+  transform-origin: center bottom;
+  transition: filter 180ms ease, opacity 180ms ease;
+}
+.lumen-story-figure[data-portrait=partner] { --entry: 34%; justify-self: end; }
+.lumen-story-figure[data-present=false] { visibility: hidden; }
+.lumen-story-figure[data-present=true] { animation: lumen-dialogue-enter 320ms cubic-bezier(.15,.82,.22,1) both; }
+.lumen-story-figure[data-active=false] { filter: brightness(.67) saturate(.72); }
+.lumen-story-figure i {
+  display: block;
+  width: min(100%,33dvh);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  background: var(--portrait-sheet) var(--portrait-offset,0%) 50% / 500% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 10px 12px #060305dc);
+  will-change: transform;
+}
+.lumen-story-figure[data-portrait=partner] i { scale: -1 1; }
+.lumen-story-figure[data-active=true][data-emotion=anger] i { animation: lumen-dialogue-anger 260ms ease-out both; }
+.lumen-story-figure[data-active=true][data-emotion=shock] i { animation: lumen-dialogue-shock 280ms ease-out both; }
+.lumen-story-figure[data-active=true][data-emotion=fear] i { animation: lumen-dialogue-fear 350ms ease-out both; }
+@keyframes lumen-dialogue-enter { from { opacity:0; transform:translateX(var(--entry)); } to { opacity:1; transform:none; } }
+@keyframes lumen-dialogue-anger { from { transform:scale(.94) translateY(3%); } 50% { transform:scale(1.05); } to { transform:none; } }
+@keyframes lumen-dialogue-shock { from { transform:translateY(6%); } 36% { transform:translateY(-7%); } to { transform:none; } }
+@keyframes lumen-dialogue-fear { from { transform:scale(1.02); } 45% { transform:scale(.93) translateY(4%); } to { transform:none; } }
+#lumenStory[data-phase=dialogue] .lumen-story-turn {
+  display: block;
+  min-height: 0;
+  width: min(88%,800px);
+}
+#lumenStory[data-phase=dialogue] .lumen-story-turn:not(:has(.lumen-story-bubble:not([hidden]))) { display:none; }
+#lumenStory[data-phase=dialogue] .lumen-story-bubble::before { display:none; }
+#lumenStory[data-phase=dialogue] .lumen-story-bubble { min-height: 72px; border-radius: 4px; background:#0c0b10ee; }
+.lumen-story-words { font: 400 clamp(16px,1.5vw,20px)/1.52 system-ui,sans-serif; }
+.lumen-story-turn[data-emotion=anger] .lumen-story-words { font-weight: 600; color: #fff3d3; }
+#lumenStory[data-radio=true] .lumen-story-radio { right: 12px; top: 16px; width: auto; font-size: 10px; }
+#lumenStory[data-scene-kind=ultimate] { background:#0a080dda; }
+#lumenStory[data-scene-kind=ultimate] .lumen-story-landscape { display:none; }
+
+@media(max-width:767px) {
+  .lumen-story-cast { min-height: min(198px,27dvh); }
+  .lumen-story-figure { max-height: 28dvh; }
+  .lumen-story-figure i { width: min(100%,28dvh); }
+  #lumenStory[data-phase=dialogue] .lumen-story-turn { width: min(94%,650px); }
+  #lumenStory[data-phase=dialogue] .lumen-story-bubble { padding: 10px 14px 17px; }
+}
+@media(max-height:520px) and (min-width:600px) {
+  .lumen-story-cast { grid-column:1; grid-row:2; align-self:end; min-height:0; margin-bottom:0; }
+  .lumen-story-figure { width:100%; }
+}
+@media(prefers-reduced-motion:reduce) {
+  #lumenStory .lumen-story-figure,#lumenStory .lumen-story-figure i { animation:none; }
+}
+html[data-menu-motion=off] #lumenStory :is(.lumen-story-figure,.lumen-story-figure i) { animation:none; transition:none; }

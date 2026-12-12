@@ -6,12 +6,13 @@ async(page)=>{
   await context.route('https://telegram.org/**',r=>r.fulfill({body:'',contentType:'text/javascript'}));p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(r.url().includes('story-world-'))requests.push(r.url());});
   try{
    await p.goto('http://127.0.0.1:8081');
+   await p.evaluate(()=>GameAssets.enter('lumen',()=>true));
    await p.evaluate(async map=>{const {StoryOverlay}=await import('/static/js/lumen/story-overlay.mjs'),{worldScene}=await import('/static/js/lumen/story.mjs');window.qaStory=new StoryOverlay();window.qaStory.play(worldScene(map,'before'),{hero:'Хранитель',heroId:'keeper'});},map);
    await p.locator('.lumen-story-landscape picture img').evaluate(img=>img.decode());await p.evaluate(()=>document.fonts.ready);
    const target=map==='quarry'?4:map==='castle'?2:map==='garden'?1:0;
    for(let n=0;n<target;n++)await p.locator('[data-story-action="advance"]').click();
-   const layout=await p.evaluate(()=>{const root=document.querySelector('#lumenStory'),rect=root.querySelector('[data-story-action="cancel"]').getBoundingClientRect();return {overflow:document.documentElement.scrollWidth>innerWidth,scroll:root.scrollHeight,height:innerHeight,hero:root.querySelector('.lumen-story-hero').naturalWidth,art:root.querySelector('.lumen-story-landscape picture img').naturalWidth,side:root.dataset.speaker,radio:root.dataset.radio,visibleBubbles:root.querySelectorAll('.lumen-story-bubble:not([hidden])').length,exitVisible:rect.bottom<=innerHeight};});
-   assert(!layout.overflow&&layout.hero===192&&layout.art===(width<768?768:1536),'broken image or overflow '+JSON.stringify({width,layout}));
+   const layout=await p.evaluate(()=>{const root=document.querySelector('#lumenStory'),rect=root.querySelector('[data-story-action="cancel"]').getBoundingClientRect();return {overflow:document.documentElement.scrollWidth>innerWidth,scroll:root.scrollHeight,height:innerHeight,hero:root.querySelector('[data-portrait=hero] i')?.style.getPropertyValue('--portrait-sheet')||'',art:root.querySelector('.lumen-story-landscape picture img').naturalWidth,side:root.dataset.speaker,radio:root.dataset.radio,visibleBubbles:root.querySelectorAll('.lumen-story-bubble:not([hidden])').length,exitVisible:rect.bottom<=innerHeight};});
+   assert(!layout.overflow&&layout.hero.includes('expressions/keeper.webp')&&layout.art===(width<768?768:1536),'broken image or overflow '+JSON.stringify({width,layout}));
    assert(layout.exitVisible,'exit clipped '+JSON.stringify({width,layout}));if(map!=='crater')assert(layout.visibleBubbles===2,'both speakers need their own visible bubble');
    await p.screenshot({path:out+`/iteration2-battle-${map}-${width}x${height}.png`});
    await p.keyboard.press('Tab');assert(await p.evaluate(()=>document.activeElement.dataset.storyAction)==='cancel','Tab cancel');await p.keyboard.press('Tab');assert(await p.evaluate(()=>document.activeElement.dataset.storyAction)==='skip','Tab wrap');await p.keyboard.press('Escape');assert(await p.locator('#lumenStory').isHidden(),'Escape close');
@@ -23,20 +24,32 @@ async(page)=>{
  await context.route('https://telegram.org/**',r=>r.fulfill({body:'',contentType:'text/javascript'}));p.on('pageerror',e=>errors.push(e.message));
  try{
   await p.goto('http://127.0.0.1:8081');
+  await p.evaluate(()=>GameAssets.enter('lumen',()=>true));
   const heroes=await p.evaluate(async()=>Object.keys((await import('/static/js/lumen/catalog.mjs')).CHARACTERS));
   for(const hero of heroes){
    await p.evaluate(async hero=>{const {StoryOverlay}=await import('/static/js/lumen/story-overlay.mjs'),{worldScene}=await import('/static/js/lumen/story.mjs'),{CHARACTERS}=await import('/static/js/lumen/catalog.mjs');window.qaStory||=new StoryOverlay();window.qaStory.play(worldScene('garden'),{hero:CHARACTERS[hero].name,heroId:hero});},hero);
-   await p.locator('.lumen-story-hero').evaluate(img=>img.decode());await p.locator('[data-story-action="advance"]').click();
+   await p.locator('[data-story-action="advance"]').click();
    assert((await p.locator('#lumenStorySpeaker').innerText()).length>0,'selected hero speaker absent');
-   assert((await p.locator('.lumen-story-hero').getAttribute('src')).includes('story-hero-'+hero+'.png'),'wrong selected hero image');
+   assert((await p.locator('[data-portrait=hero] i').getAttribute('style')).includes('expressions/'+hero+'.webp'),'wrong selected hero image');
    assert(await p.locator('[data-side="partner"] .lumen-story-words').innerText()!==await p.locator('#lumenStoryText').innerText(),'opposite bubble should retain the previous line');
   }
   await p.locator('[data-story-action="skip"]').click();
-  await p.emulateMedia({reducedMotion:'no-preference'});
-  await p.evaluate(async()=>{const {worldScene}=await import('/static/js/lumen/story.mjs');window.qaStory.play(worldScene('quarry','before'));});
-  const before=await p.locator('.is-active .lumen-story-bubble').boundingBox();await p.locator('[data-story-action="advance"]').click();const after=await p.locator('.is-active .lumen-story-bubble').boundingBox();
-  assert(Math.abs(before.height-after.height)<1&&Math.abs(before.y-after.y)<1,'letter printing must not move or resize the dialogue window');
-  await p.locator('[data-story-action="skip"]').click();await p.emulateMedia({reducedMotion:'reduce'});
+  const animated=await browser.newContext({viewport:{width:375,height:812},reducedMotion:'no-preference'});
+  try{
+   await animated.route('https://telegram.org/**',r=>r.fulfill({body:'',contentType:'text/javascript'}));
+   const typewriter=await animated.newPage();
+   await typewriter.goto('http://127.0.0.1:8081');
+   await typewriter.evaluate(async()=>{
+    await GameAssets.enter('lumen',()=>true);await document.fonts.ready;
+    const {StoryOverlay}=await import('/static/js/lumen/story-overlay.mjs'),{worldScene}=await import('/static/js/lumen/story.mjs');
+    window.qaStory=new StoryOverlay();window.qaStory.play(worldScene('quarry','before'));
+   });
+   await typewriter.waitForFunction(()=>document.querySelector('#lumenStory')?.dataset.typing==='true',null,{timeout:3000});
+   const before=await typewriter.locator('.is-active .lumen-story-bubble').boundingBox();
+   await typewriter.keyboard.press('Enter');
+   const after=await typewriter.locator('.is-active .lumen-story-bubble').boundingBox();
+   assert(Math.abs(before.height-after.height)<1&&Math.abs(before.y-after.y)<1,'letter printing must not move or resize the dialogue window');
+  }finally{await animated.close();}
   await context.route('**/story-world-*.webp',r=>r.abort('failed'));
   await p.evaluate(async()=>{const {worldScene}=await import('/static/js/lumen/story.mjs');window.qaStory.play(worldScene('castle'));});
   await p.locator('.lumen-story-landscape.is-unavailable').waitFor();assert((await p.locator('#lumenStoryText').innerText()).length>0,'image failure must not block readable dialogue');await p.locator('[data-story-action="skip"]').click();

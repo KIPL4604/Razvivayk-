@@ -1,5 +1,5 @@
 import {BOSS_VARIANTS,updateBossAttacks,validateBossFields} from './bosses.mjs';
-import {CASTLE,castleLayout} from './castle.mjs';
+import {CASTLE,CASTLE_SENTRY_SPECS,castleLayout,isHallSentry} from './castle.mjs';
 import {GARDEN_ARENA_RADIUS,QUARRY_ARENA_RADIUS,createArenaCover,gardenFinalReady,validArenaCover} from './arena-cover.mjs';
 
 export const ARENA_RADIUS=330;
@@ -89,6 +89,10 @@ function startCastleArena(state,{effect}){
   state.enemies.push({id:bossId,kind:'arena-boss',bossType:'monarch',attackStage:0,x:0,y:hallY,
     hp:stats.hp,maxHp:stats.hp,radius:stats.radius,speed:0,damage:stats.damage,value:0,phase:0,hitFlash:0,
     guardianStage:0,fireTimer:.8,elite:false,slowTime:0,actionTimer:0});
+  for(const [kind,{dy,...spec}] of Object.entries(CASTLE_SENTRY_SPECS)){
+    state.enemies.push({...spec,id:state.nextId++,kind,y:hallY+dy,hp:spec.maxHp,speed:0,phase:0,
+      hitFlash:0,guardianStage:0,fireTimer:kind==='palace-guard'?2.8:4,elite:false,slowTime:0,actionTimer:0});
+  }
   emit(state,effect,'warning',0,hallY,240,2.5);
   return true;
 }
@@ -140,7 +144,8 @@ export function bossDeath(state,enemy,{effect,limits={chests:12}}){
   state.kills++;
   for(const tick of state.enemies)if(tick.kind==='arena-tick')emit(state,effect,'dissolve',tick.x,tick.y,34,.7);
   emit(state,effect,'guardian',arena.x,arena.y,220,1.5);
-  state.enemies=state.enemies.filter(e=>e.kind!=='arena-tick'&&e.id!==enemy.id);
+  for(const sentry of state.enemies.filter(e=>isHallSentry(state,e)))emit(state,effect,'dissolve',sentry.x,sentry.y,32,.65);
+  state.enemies=state.enemies.filter(e=>e.kind!=='arena-tick'&&e.id!==enemy.id&&!isHallSentry(state,e));
   state.projectiles=state.projectiles.filter(p=>!p.hostile);
   // A dedicated chest must remain collectible even if another system filled
   // storage during the fight. Consolidate ordinary coins instead of losing them.
@@ -210,14 +215,22 @@ function validateCastleArena(value,state,number,integer){
   const bosses=state.enemies.filter(e=>e.kind==='arena-boss'),mega=state.chests.filter(c=>c.mega);
   if(state.enemies.some(e=>e.kind==='arena-tick'))return false;
   if(inBattle(value)){
-    if(value.rewardId!==0||mega.length||bosses.length!==1||state.enemies.length!==1||
+    const sentries=state.enemies.filter(e=>e.kind!=='arena-boss');
+    const seen=new Set();
+    for(const enemy of sentries){
+      const spec=CASTLE_SENTRY_SPECS[enemy.kind];
+      if(!spec||seen.has(enemy.kind)||enemy.x!==spec.x||enemy.y!==value.y+spec.dy||
+        enemy.maxHp!==spec.maxHp||enemy.speed!==0||enemy.radius!==spec.radius||enemy.damage!==spec.damage||enemy.value!==spec.value||enemy.elite)return false;
+      seen.add(enemy.kind);
+    }
+    if(value.rewardId!==0||mega.length||bosses.length!==1||
       (value.phase==='forming'?value.time>2.5:value.time!==0)||!['playing','lost'].includes(state.status))return false;
     const boss=bosses[0],stats=BOSS_VARIANTS.monarch;
     return boss.id===value.bossId&&boss.bossType==='monarch'&&validateBossFields(boss)&&boss.maxHp===stats.hp&&
       boss.radius===stats.radius&&boss.damage===stats.damage&&boss.value===0&&boss.guardianStage===0&&
       boss.x===0&&boss.y===state.castle.hallY&&boss.speed===0;
   }
-  if(bosses.length||!value.rewardId)return false;
+  if(state.enemies.length||!value.rewardId)return false;
   if(value.phase==='reward')return value.time===0&&mega.length===1&&mega[0].id===value.rewardId&&
     mega[0].coins===800&&mega[0].boss===true&&mega[0].upgrade===true&&['playing','lost'].includes(state.status);
   if(mega.length)return false;

@@ -1,6 +1,6 @@
 import {CASTLE,castleProps,castleGuidance,castleLayout} from './castle.mjs';
 import {drawCandle} from './biome-vfx.mjs';
-import {BOSS_VARIANTS} from './bosses.mjs';
+import {BOSS_VARIANTS,MONARCH_INNER_RING_SPEED} from './bosses.mjs';
 
 const TAU=Math.PI*2;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -15,7 +15,7 @@ export const CASTLE_HALL_VISUAL=Object.freeze({heroSize:96,monarchSize:744});
 const WALL=Object.freeze({bay:320,depth:160,rise:240,cap:12});
 const HALL_CARPET_WIDTH=1440;
 const RUNNER=Object.freeze({x:322,width:378});
-const MONARCH_RED_RING_DAMAGE=BOSS_VARIANTS.monarch.attacks.find(attack=>attack.kind==='ring').damage;
+const MONARCH_RED_RING=BOSS_VARIANTS.monarch.attacks.find(attack=>attack.kind==='ring');
 
 function glowSprite(stops){
   const image=document.createElement('canvas');
@@ -156,7 +156,9 @@ export class CastleView{
   projectile(r,shot,point){
     if(!this.orbs||!r.arena||(!shot.vx&&!shot.vy))return false;
     const [x,y]=r.at(point.x,point.y),size=Math.max(16*r.dpr,50*r.zoom);
-    const amber=shot.damage!==MONARCH_RED_RING_DAMAGE;
+    const speed=Math.hypot(shot.vx,shot.vy);
+    const amber=shot.damage!==MONARCH_RED_RING.damage||[1,1.15].some(multiplier=>
+      Math.abs(speed-MONARCH_RED_RING.speed*MONARCH_INNER_RING_SPEED*multiplier)<.01);
     if(x>=-size&&x<=r.canvas.width+size&&y>=-size&&y<=r.canvas.height+size){
       r.ctx.drawImage(this.orbs[Number(amber)],x-size/2,y-size/2,size,size);
     }

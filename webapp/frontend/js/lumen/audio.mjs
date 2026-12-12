@@ -53,10 +53,12 @@ const NOTES={
   hurt:[[0,155,67,.20,.58,'triangle']],
   kill:[[0,328,165,.13,.38,'triangle']],
   boss:[[0,98,94,.48,.54,'triangle'],[.10,147,139,.55,.38,'sine']],
+  'ultimate-charge':[[0,84,310,.82,.55,'triangle'],[.12,160,635,.64,.27,'sine'],[.36,347,810,.40,.19,'triangle']],
+  'ultimate-impact':[[0,149,35,.48,.92,'sine'],[.016,384,63,.35,.37,'triangle'],[.08,1046,390,.26,.26,'sine']],
 };
 // [duration, low-pass cutoff, level]
-const NOISE={boulder:[.31,620,.62],glass:[.25,4900,.31],brambles:[.24,1100,.37],chest:[.13,1700,.19],hurt:[.10,740,.21],kill:[.085,650,.2]};
-const COOLDOWN={boulder:.15,glass:.17,brambles:.18,crystal:.09,chest:.28,level:.32,hurt:.21,kill:.14,boss:.8};
+const NOISE={boulder:[.31,620,.62],glass:[.25,4900,.31],brambles:[.24,1100,.37],chest:[.13,1700,.19],hurt:[.10,740,.21],kill:[.085,650,.2],'ultimate-impact':[.38,2400,.6]};
+const COOLDOWN={boulder:.15,glass:.17,brambles:.18,crystal:.09,chest:.28,level:.32,hurt:.21,kill:.14,boss:.8,'ultimate-charge':.5,'ultimate-impact':.5};
 const SAMPLES={
   quarry:{cue:'boulder',file:'audio/quarry-impact.ogg',bytes:12433,sha256:'2609b1bc63425f80c524480db5ac1e5b0dcf1d62194d4a905c126db7be106704'},
   castle:{cue:'glass',file:'audio/castle-glass.ogg',bytes:7831,sha256:'4626d66ba683c7fd41044826f7c7d9fd689593e9f47cc9888d62a2cb1874c33e'},

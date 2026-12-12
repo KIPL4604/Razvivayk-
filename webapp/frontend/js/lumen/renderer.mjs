@@ -8,6 +8,7 @@ import {ARENA_HAZARD_INSET} from './arena.mjs';
 import {arenaCover} from './arena-cover.mjs';
 import {WeaponVFX,arenaCamera} from './weapon-vfx.mjs';
 import {CastleView,CASTLE_HALL_VISUAL} from './castle-view.mjs';
+import {drawUltimate,drawUltimateScars} from './ultimate-vfx.mjs';
 import {EnemyVFX} from './enemy-vfx.mjs';
 import {castleLayout,MOTH_SPREAD} from './castle.mjs';
 
@@ -333,7 +334,7 @@ export class Renderer {
     }
   }
 
-  draw(state, preview = false, terminalElapsed) {
+  draw(state, preview = false, terminalElapsed, cinema) {
     if (!this.width || !this.height) return;
     this.alpha=state.status==='playing'&&Math.abs(state.time-(this.previous.time+FIXED_STEP))<1e-6
       ? Math.min(1,state.remainder/FIXED_STEP) : 1;
@@ -364,6 +365,7 @@ export class Renderer {
       :heroAnimation==='hurt'?this.health.hitSince:heroAnimation==='attack'?this.attackUntil-.375:0;
     const props = this.ground(p,state);
     if(this.arena&&this.map!=='castle')this.arenaGround(this.arena,t);
+    drawUltimateScars(this,state.ultimate?.scars);
     if(this.map==='garden'&&!preview)drawFireflies(this,props,t);
     for(const enemy of state.enemies||[])if(enemy.castTarget)drawBossAim(this,enemy);
     if(state.upgrades?.collector&&!preview){
@@ -435,6 +437,7 @@ export class Renderer {
         this.blit(MAPS[this.map].props, entity.index * 64, 0, 64, 64, entity.x, entity.y, entity.size);
         c.globalAlpha = 1;
       } else if (entity.kind === 'hero') {
+          if(cinema)continue;
           if(this.map==='castle')this.castleView.light(this,p.x+(state.player.facingX<-.1?-20:20),p.y-36,105,.72);
           this.actor(state.character, heroAnimation, p.x, p.y, CASTLE_HALL_VISUAL.heroSize, t, heroSince, state.player.facingX < -.1);
       } else if(entity.kind==='chest'){
@@ -571,7 +574,7 @@ export class Renderer {
         this.blit('ui', 15 * 16, 0, 16, 16, x, y, 12, 12, .5); c.restore();
       }
     }
-    if(!preview){
+    if(!preview&&!cinema){
       if(this.map==='castle')this.castleView.guide(this,state);
       // Keep the essential hit cue and local HP readable even in dense combat.
       if(cue.flash>0){
@@ -585,6 +588,7 @@ export class Renderer {
     c.fillStyle = '#111b2533';
     c.fillRect(0, 0, this.canvas.width, 4); c.fillRect(0, this.canvas.height - 4, this.canvas.width, 4);
     if (preview) { c.fillStyle = '#111b2540'; c.fillRect(0, 0, this.canvas.width, this.canvas.height); }
+    if(cinema) drawUltimate(this,cinema);
   }
 
   destroy() {

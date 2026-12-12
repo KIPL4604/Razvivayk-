@@ -1,5 +1,5 @@
 import {preloadScene,warmScene} from './preload.mjs?v=last-beacon-1';
-import {createRun,step,chooseUpgrade,serialize,restore,UPGRADES,upcomingUpgrade} from './engine.mjs';
+import {createRun,step,chooseUpgrade,serialize,restore,UPGRADES,upcomingUpgrade,releaseUltimate} from './engine.mjs';
 import {Renderer} from './renderer.mjs';
 import {LumenAudio} from './audio.mjs?v=texture-sound-1';
 import {loadArt,warmWorldArt} from './assets.mjs';
@@ -16,6 +16,7 @@ import {waveAt} from './progression.mjs';
 import {BOSS_VARIANTS} from './bosses.mjs';
 import {touchingEnemies} from './physics.mjs';
 import {castleGuidance} from './castle.mjs';
+import {ULTIMATES,ULTIMATE_DURATION,ULTIMATE_IMPACT,ULTIMATE_MAX,planUltimate,ultimateReady,ultimateScene} from './ultimate.mjs';
 import {CHARACTERS,WEAPON_IDS,HYBRIDS,ARTIFACTS,BOSSES,MAPS,weaponRarity,weaponStats,MAX_WEAPONS,MAX_ARTIFACTS} from './catalog.mjs';
 import {normalizeMeta,buyCharacter,bankCoins,recordProgress,mapAvailable} from './economy.mjs';
 
@@ -43,6 +44,7 @@ export function createGame(context) {
   let pointer=null,stickOrigin=null,input={x:0,y:0},keys=new Set(),fullscreenOwned=false;
   const audio=new LumenAudio();
   let menuMusic=null;
+  let ultimateCinematic=null;
   let heardEffects=new WeakSet();
   let terminalFrameStart=0,map='garden',menuPage='home',book='weapons',selectionLoaded=false;
   const handlers=new AbortController(),signal=handlers.signal;
@@ -82,7 +84,7 @@ export function createGame(context) {
   function clearInput(){keys.clear();input={x:0,y:0};pointer=null;stickOrigin=null;const stick=$('#lumenStick');if(stick)stick.hidden=true;}
   function viewport(){
     menuViewport(tg);
-    renderer?.resize();if(state){updateHud();renderer?.draw(state);}
+    renderer?.resize();if(state){updateHud();renderer?.draw(state,false,undefined,ultimateCinematic);}
   }
   function lockScreen(locked){
     document.documentElement.classList.toggle('lumen-active',locked);
@@ -96,7 +98,11 @@ export function createGame(context) {
     else toast('Поле занимает доступный экран. Полный экран в этом браузере недоступен.');
   }
   function releaseFullscreen(){if(fullscreenOwned&&document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});fullscreenOwned=false;}
-  function stopRenderer(){cancelAnimationFrame(raf);raf=0;renderer?.destroy();renderer=null;audio.stop();clearInput();}
+  function stopRenderer(){
+    cancelAnimationFrame(raf);raf=0;renderer?.destroy();renderer=null;ultimateCinematic=null;
+    gameMount.inert=false;delete gameMount.dataset.ultimate;
+    audio.stop();clearInput();
+  }
   function focusControl(selector){
     const control=$(selector);if(!control)return;
     const target=control.disabled?control.closest('article'):control;
@@ -176,6 +182,7 @@ export function createGame(context) {
   }
   function back(){
     if(story.active){story.cancel();return true;}
+    if(ultimateCinematic)return true;
     if(screen==='lumen-game'){if(overlayKey==='pause'||['won','lost'].includes(state?.status))setup();else showPause();return true;}
     if(screen!=='lumen')return false;
     if(menuPage!=='home')setup();else navigate('home');return true;
@@ -184,9 +191,9 @@ export function createGame(context) {
     terminalFrameStart=0;
     preview?.destroy();preview=null;stopRenderer();
     audio.reset(bossActive());heardEffects=new WeakSet(state.effects);
-    gameMount.innerHTML=`<canvas id="lumenCanvas" tabindex="0" role="img" aria-label="Арена Люмена. Двигайся WASD или стрелками. Оружие атакует само. Escape открывает паузу.">Для этой игры необходим Canvas 2D.</canvas><div class="lumen-hud"><div class="lumen-health"><span class="lumen-hud-kicker">СВЕТОВОЕ ЯДРО</span><div>${pixelIcon('vitality')}<b id="lumenHealth">110 / 110</b></div><div class="lumen-health-track" role="meter" aria-label="Здоровье" aria-valuemin="0" id="lumenHealthMeter"><i></i></div></div><div class="lumen-timer"><strong id="lumenTimer">00:00</strong><span id="lumenGoal"></span></div><div class="lumen-tools"><button type="button" class="lumen-tool" data-lumen-action="sound" aria-label="Включить звук" aria-pressed="false">${pixelIcon('mute')}</button><button type="button" class="lumen-tool" data-lumen-action="fullscreen" aria-label="Полный экран">${pixelIcon('fullscreen')}</button><button type="button" class="lumen-tool" data-lumen-action="pause" aria-label="Пауза">${pixelIcon('pause')}</button></div></div><div class="lumen-xp"><div><span id="lumenLevel">Уровень 1</span><span id="lumenXpLabel">0 / 10</span></div><div class="lumen-xp-track" role="progressbar" aria-label="Опыт забега" aria-valuemin="0" id="lumenXpMeter"><i></i></div></div><div class="lumen-boss-hud" id="lumenBossHud" hidden><div><strong id="lumenBossName"></strong><span id="lumenBossPhase"></span></div><div class="lumen-boss-track" role="meter" id="lumenBossMeter" aria-label="Здоровье босса" aria-valuemin="0"><i></i></div><span id="lumenBossHp"></span></div><div class="lumen-wave" id="lumenWave" aria-live="polite"></div><div class="lumen-bottom"><div class="lumen-equipment"><div class="lumen-artifacts" id="lumenArtifacts" hidden></div><div class="lumen-weapons" id="lumenWeapons"></div></div><div class="lumen-tally"><strong id="lumenKills">0</strong><span>побеждено</span><div class="lumen-run-coins">${pixelIcon('coin')}<b id="lumenCoins">0</b></div></div></div><div class="lumen-loot" id="lumenLoot" hidden></div><p class="lumen-hint" id="lumenMoveHint">Проведи по полю, чтобы двигаться<span>или используй WASD / стрелки</span></p><div class="lumen-stick" id="lumenStick" hidden aria-hidden="true"><i></i></div><div class="lumen-overlay" id="lumenOverlay" hidden></div><p class="sr-only" id="lumenAnnouncement" role="status" aria-live="polite"></p>`;
+    gameMount.innerHTML=`<canvas id="lumenCanvas" tabindex="0" role="img" aria-label="Арена Люмена. Двигайся WASD или стрелками. Оружие атакует само. E использует ульту. Escape открывает паузу.">Для этой игры необходим Canvas 2D.</canvas><div class="lumen-hud"><div class="lumen-health"><span class="lumen-hud-kicker">СВЕТОВОЕ ЯДРО</span><div>${pixelIcon('vitality')}<b id="lumenHealth">110 / 110</b></div><div class="lumen-health-track" role="meter" aria-label="Здоровье" aria-valuemin="0" id="lumenHealthMeter"><i></i></div></div><div class="lumen-timer"><strong id="lumenTimer">00:00</strong><span id="lumenGoal"></span></div><div class="lumen-tools"><button type="button" class="lumen-tool" data-lumen-action="sound" aria-label="Включить звук" aria-pressed="false">${pixelIcon('mute')}</button><button type="button" class="lumen-tool" data-lumen-action="fullscreen" aria-label="Полный экран">${pixelIcon('fullscreen')}</button><button type="button" class="lumen-tool" data-lumen-action="pause" aria-label="Пауза">${pixelIcon('pause')}</button></div></div><div class="lumen-xp"><div><span id="lumenLevel">Уровень 1</span><span id="lumenXpLabel">0 / 10</span></div><div class="lumen-xp-track" role="progressbar" aria-label="Опыт забега" aria-valuemin="0" id="lumenXpMeter"><i></i></div></div><div class="lumen-boss-hud" id="lumenBossHud" hidden><div><strong id="lumenBossName"></strong><span id="lumenBossPhase"></span></div><div class="lumen-boss-track" role="meter" id="lumenBossMeter" aria-label="Здоровье босса" aria-valuemin="0"><i></i></div><span id="lumenBossHp"></span></div><div class="lumen-wave" id="lumenWave" aria-live="polite"></div><div class="lumen-bottom"><div class="lumen-equipment"><div class="lumen-artifacts" id="lumenArtifacts" hidden></div><div class="lumen-weapons" id="lumenWeapons"></div></div><div class="lumen-tally"><strong id="lumenKills">0</strong><span>побеждено</span><div class="lumen-run-coins">${pixelIcon('coin')}<b id="lumenCoins">0</b></div></div></div><button type="button" class="lumen-ultimate-control" id="lumenUltimate" data-lumen-action="ultimate" aria-disabled="true"><i aria-hidden="true"></i><span>Ульта <kbd>E</kbd></span><small>0%</small></button><div class="lumen-ultimate-title" id="lumenUltimateTitle" hidden></div><div class="lumen-loot" id="lumenLoot" hidden></div><p class="lumen-hint" id="lumenMoveHint">Проведи по полю, чтобы двигаться<span>или используй WASD / стрелки</span></p><div class="lumen-stick" id="lumenStick" hidden aria-hidden="true"><i></i></div><div class="lumen-overlay" id="lumenOverlay" hidden></div><p class="sr-only" id="lumenAnnouncement" role="status" aria-live="polite"></p>`;
     gameMount.dataset.map=state.map;
-    if(state.map==='castle')$('#lumenCanvas').setAttribute('aria-label','Замок угасшего света. Двигайся WASD или стрелками. На 45-м уровне стрелка укажет путь к финальному залу. Escape открывает паузу.');
+    if(state.map==='castle')$('#lumenCanvas').setAttribute('aria-label','Замок угасшего света. WASD или стрелки — движение, E — ульта. На 45-м уровне стрелка укажет путь к залу.');
     renderer=new Renderer($('#lumenCanvas'),art);lockScreen(true);renderer.resize();
     $('#lumenCanvas').addEventListener('pointerdown',pointerDown,{signal});
     $('#lumenCanvas').addEventListener('pointermove',pointerMove,{signal});
@@ -255,13 +262,14 @@ export function createGame(context) {
   function resume(){launchRun(true);}
   function updateHud(){
     if(!state||!$('#lumenHealth'))return;
+    updateUltimateHud();
     void prefetchWeaponChoices(upcomingUpgrade(state)?.choices||[]);
     const p=state.player;
     $('#lumenHealth').textContent=`${Math.ceil(Math.max(0,p.hp))} / ${p.maxHp}`;
     const hp=$('#lumenHealthMeter');hp.setAttribute('aria-valuemax',p.maxHp);hp.setAttribute('aria-valuenow',Math.ceil(Math.max(0,p.hp)));hp.firstElementChild.style.width=`${Math.max(0,p.hp/p.maxHp)*100}%`;
     const capped=state.level>=MAPS[state.map].goal,guidance=Boolean(castleGuidance(state));
     const gardenHunt=state.map==='garden'&&capped&&!state.arena;
-    $('#lumenTimer').textContent=clock(state.time);$('#lumenGoal').textContent=MAPS[state.map].name;$('#lumenLevel').textContent=`Уровень ${state.level} / ${MAPS[state.map].goal}`;
+    $('#lumenTimer').textContent=clock(state.time);$('#lumenGoal').textContent=state.map==='castle'?(state.arena?'Финальный зал':'Красная галерея'):MAPS[state.map].name;$('#lumenLevel').textContent=`Уровень ${state.level} / ${MAPS[state.map].goal}`;
     $('#lumenXpLabel').textContent=gardenHunt?`СТРАЖИ ${state.bossesDefeated} / 3`:capped?'МАКСИМАЛЬНЫЙ УРОВЕНЬ':`${state.xp} / ${state.xpNext}`;
     const xp=$('#lumenXpMeter');xp.setAttribute('aria-valuemax',state.xpNext);xp.setAttribute('aria-valuenow',capped?state.xpNext:state.xp);xp.firstElementChild.style.width=`${capped?100:Math.min(100,state.xp/state.xpNext*100)}%`;
     if(guidance&&gameMount.dataset.guidance!=='true')$('#lumenAnnouncement').textContent='Достигнут 45-й уровень. Следуй за золотой стрелкой к залу Полого монарха.';
@@ -323,9 +331,66 @@ export function createGame(context) {
     else if(state.xp>xp)audio.play('crystal');
     else if(state.kills>kills)audio.play('kill');
   }
+  function updateUltimateHud(){
+    const button=$('#lumenUltimate');
+    if(!button)return;
+    const charge=Math.floor(state.ultimate.charge),ready=ultimateReady(state);
+    button.style.setProperty('--ultimate-fill',charge+'%');
+    button.dataset.ready=String(ready);
+    button.setAttribute('aria-disabled',String(!ready));
+    button.setAttribute('aria-label',`Ульта «${ULTIMATES[state.character].name}» — ${ready?'готова':charge+'% заряда'}. Клавиша E`);
+    button.querySelector('small').textContent=ready?'Готова':charge+'%';
+  }
+  function continueAfterCast(){
+    if(document.hidden||appInactive||!document.hasFocus()){showPause();return;}
+    paused=false;unlockAudio();$('#lumenCanvas')?.focus({preventScroll:true});runLoop();
+  }
+  function startUltimate(){
+    if(!state||!renderer||paused||overlayKey||ultimateCinematic)return;
+    const plan=planUltimate(state);
+    if(!plan)return;
+    const run=state;
+    paused=true;clearInput();audio.stop();
+    story.play(ultimateScene(run,plan),{hero:CHARACTERS[run.character].name,heroId:run.character}).then(confirmed=>{
+      if(state!==run||screen!=='lumen-game'||!renderer)return;
+      if(!confirmed){continueAfterCast();return;}
+      const animation={plan,t:0,hit:false};
+      ultimateCinematic=animation;
+      gameMount.inert=true;gameMount.dataset.ultimate='windup';
+      const title=$('#lumenUltimateTitle');
+      title.textContent=plan.profile.name;title.style.setProperty('--ultimate-accent',plan.profile.color);title.hidden=false;
+      if(record().settings.sound)void audio.unlock(record().settings).then(()=>{
+        if(ultimateCinematic===animation&&!animation.hit)audio.play('ultimate-charge');
+      }).catch(()=>{});
+      lastFrame=performance.now();runLoop();
+    });
+  }
+  function drawUltimateFrame(dt){
+    const animation=ultimateCinematic;
+    const reduced=renderer.media.matches||document.documentElement.dataset.menuMotion==='off';
+    animation.t+=dt*(reduced?2.5:1);
+    if(!animation.hit&&animation.t>=ULTIMATE_IMPACT){
+      animation.hit=true;
+      gameMount.dataset.ultimate='impact';
+      releaseUltimate(state);save();updateHud();
+      if(record().settings.sound)audio.play('ultimate-impact');
+    }
+    renderer.draw(state,false,undefined,animation);
+    if(animation.t<ULTIMATE_DURATION)return true;
+    ultimateCinematic=null;gameMount.inert=false;delete gameMount.dataset.ultimate;
+    $('#lumenUltimateTitle').hidden=true;
+    continueAfterCast();return false;
+  }
   function frame(now){
     if(screen!=='lumen-game'||!renderer)return;
     const dt=Math.min(.1,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
+    if(ultimateCinematic){
+      if(document.hidden||appInactive){raf=0;return;}
+      if(drawUltimateFrame(dt))raf=requestAnimationFrame(frame);
+      else if(!paused)raf=requestAnimationFrame(frame);
+      else raf=0;
+      return;
+    }
     if(!paused&&state.status==='playing'&&!bossDialogue()){
       const x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
       const settings=getSaved().lumen.settings,{xp,kills,coinsEarned}=state;
@@ -349,7 +414,7 @@ export function createGame(context) {
   function showOverlay(key,html){
     if(overlayKey===key)return;clearInput();overlayKey=key;
     const overlay=$('#lumenOverlay'),upgrade=key.startsWith('upgrade-');overlay.hidden=false;overlay.classList.toggle('lumen-upgrade-overlay',upgrade);overlay.innerHTML=`<div class="lumen-dialog ${upgrade?'lumen-upgrade-dialog':''}" role="dialog" aria-modal="true" aria-labelledby="lumenDialogTitle" data-lumen-scroll tabindex="-1">${html}</div>`;
-    gameMount.querySelectorAll('.lumen-hud,.lumen-xp,.lumen-boss-hud,.lumen-bottom,#lumenCanvas').forEach(el=>el.inert=true);
+    gameMount.querySelectorAll('.lumen-hud,.lumen-xp,.lumen-boss-hud,.lumen-bottom,#lumenUltimate,#lumenCanvas').forEach(el=>el.inert=true);
     overlay.querySelector('button')?.focus({preventScroll:true});
   }
   function hideOverlay(){const overlay=$('#lumenOverlay');if(overlay){overlay.hidden=true;overlay.innerHTML='';}overlayKey='';gameMount.querySelectorAll('[inert]').forEach(el=>el.inert=false);$('#lumenCanvas')?.focus({preventScroll:true});}
@@ -394,7 +459,8 @@ export function createGame(context) {
   }
   function pointerEnd(e){if(pointer===e.pointerId)clearInput();}
   function action(name,value){
-    if(story.active)return;
+    if(story.active||ultimateCinematic)return;
+    if(name==='ultimate'&&screen==='lumen-game'){startUltimate();return;}
     if(name==='music-preview'){void previewMusic(value);return;}
     if(name==='setup'){setup();return;}
     if(name==='catalog'){navigate('home');return;}
@@ -432,6 +498,8 @@ export function createGame(context) {
     if(screen==='lumen'&&e.code==='Tab'){window.MenuUI?.trap(setupMount.querySelector('[role="dialog"]'),e);return;}
     if(screen==='lumen'&&e.code==='Escape'){e.preventDefault();if(!e.repeat)back();return;}
     if(screen!=='lumen-game')return;
+    if(ultimateCinematic){e.preventDefault();return;}
+    if(e.code==='KeyE'&&!e.repeat){e.preventDefault();action('ultimate');return;}
     if(e.code==='Tab'&&overlayKey){const buttons=[...$('#lumenOverlay').querySelectorAll('button,summary')],first=buttons[0],last=buttons.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}return;}
     if(['Escape','KeyP'].includes(e.code)){e.preventDefault();if(e.repeat)return;if(overlayKey==='pause')action('continue');else if(!overlayKey)showPause();return;}
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();if(!paused&&!overlayKey)keys.add(e.code);}
@@ -443,14 +511,15 @@ export function createGame(context) {
     if(menuMusic){if(volume)audio.setVolume(volume);else stopMenuMusic();}
   },{signal});
   document.addEventListener('keyup',e=>keys.delete(e.code),{signal});
-  function deactivate(){appInactive=true;stopMenuMusic();audio.stop();if(screen==='lumen-game'&&state?.status==='playing'&&!story.active)showPause('Экспедиция на паузе');clearInput();}
+  function deactivate(){appInactive=true;stopMenuMusic();audio.stop();if(screen==='lumen-game'&&state?.status==='playing'&&!story.active&&!ultimateCinematic)showPause('Экспедиция на паузе');clearInput();}
+  function activate(){appInactive=false;if(ultimateCinematic&&!document.hidden)runLoop();}
   window.addEventListener('blur',deactivate,{signal});
-  window.addEventListener('focus',()=>{appInactive=false;},{signal});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)deactivate();},{signal});
+  window.addEventListener('focus',activate,{signal});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)deactivate();else if(document.hasFocus())activate();},{signal});
   window.addEventListener('pagehide',()=>{stopMenuMusic();if(screen==='lumen-game'&&state){paused=true;save();audio.stop();}},{signal});
   window.addEventListener('resize',()=>{viewport();if(preview&&screen==='lumen'){preview.resize();preview.draw(previewState,true);}},{signal});
   window.visualViewport?.addEventListener('resize',viewport,{signal});
   document.addEventListener('fullscreenchange',()=>{viewport();if(screen==='lumen-game'&&!document.fullscreenElement&&fullscreenOwned){fullscreenOwned=false;deactivate();}},{signal});
-  try{tg?.onEvent?.('activated',()=>{appInactive=false;});tg?.onEvent?.('deactivated',deactivate);tg?.onEvent?.('viewportChanged',viewport);tg?.onEvent?.('safeAreaChanged',viewport);tg?.onEvent?.('contentSafeAreaChanged',viewport);tg?.onEvent?.('fullscreenFailed',()=>{if(screen==='lumen-game')toast('Telegram не разрешил полный экран. Игра занимает доступную область.');});}catch(_){}
+  try{tg?.onEvent?.('activated',activate);tg?.onEvent?.('deactivated',deactivate);tg?.onEvent?.('viewportChanged',viewport);tg?.onEvent?.('safeAreaChanged',viewport);tg?.onEvent?.('contentSafeAreaChanged',viewport);tg?.onEvent?.('fullscreenFailed',()=>{if(screen==='lumen-game')toast('Telegram не разрешил полный экран. Игра занимает доступную область.');});}catch(_){}
   return {setup,resume,action,onScreen,back};
 }
