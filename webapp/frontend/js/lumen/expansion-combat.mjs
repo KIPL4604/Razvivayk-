@@ -1,4 +1,5 @@
 import {WEAPONS,weaponStats} from './catalog.mjs';
+import {isHallSentry,moveCastleCreature} from './castle.mjs';
 
 export const EXPANSION_WEAPON_IDS=Object.freeze(['needle','fan','bell','mine','frostnova','drone','meteor','gravity','sunlance','eclipse']);
 export const EXPANSION_ZONE_KINDS=Object.freeze(['mine','meteor','gravity']);
@@ -60,7 +61,11 @@ export function updateExpansionWeapons(state,dt,{hit,effect,limits}){
       const dx=z.x-e.x,dy=z.y-e.y,distance=Math.hypot(dx,dy)||1;
       const resistance=(e.kind==='guardian'||e.elite) ? .25 : 1;
       const pull=Math.min(Math.max(0,distance-e.radius-4),dt*65*resistance);
-      if(!['arena-tick','arena-boss','castle-door'].includes(e.kind)){e.x+=dx/distance*pull;e.y+=dy/distance*pull;}
+      if(pull&&!['arena-tick','arena-boss','castle-door'].includes(e.kind)&&!isHallSentry(state,e)){
+        const moveX=dx/distance*pull,moveY=dy/distance*pull;
+        if(state.map==='castle')moveCastleCreature(e,state,moveX,moveY);
+        else{e.x+=moveX;e.y+=moveY;}
+      }
       if(z.tick<=0)hit(state,e,z.damage,0,z.kind);
     }
     if(z.tick<=0){z.tick=.45;emit('pulse',z.x,z.y,z.radius,.35,z.kind);}

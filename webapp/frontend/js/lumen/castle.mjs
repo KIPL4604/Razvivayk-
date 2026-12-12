@@ -1,6 +1,8 @@
 // Shared deterministic castle geometry. One metre is 32 world units.
 // Presentation reads this module; it never changes the simulation.
 import {waveAt} from './progression.mjs';
+import {arenaCover} from './arena-cover.mjs';
+import {bodyRadius,sweepCircle} from './physics.mjs';
 export const CASTLE=Object.freeze({halfWidth:360,segmentLength:1600,carpetHalfWidth:120,
   bossY:-2000,hallHalfWidth:864,hallHalfHeight:650,gateY:-1280,triggerRadius:510});
 export const CASTLE_DOOR_HP=6000;
@@ -91,7 +93,7 @@ export function castleProps(minY,maxY,state){
 export function castleColliders(minY,maxY,state){
   return castleProps(minY,maxY,state).map((p,i)=>({...p,id:-(i+1),kind:'castle-prop',hp:1}));
 }
-export function constrainCastleEntity(entity,state,body=20){
+export function constrainCastleEntity(entity,state,body=20,obstacles){
   if(state.map!=='castle')return;
   const {doorY,hallY,doorBroken}=castleLayout(state);
   // Wider hall shoulders have a real south wall; walking back beside the
@@ -104,11 +106,36 @@ export function constrainCastleEntity(entity,state,body=20){
   if(state.arena)entity.y=clamp(entity.y,hallY-CASTLE.hallHalfHeight+body,hallY+CASTLE.hallHalfHeight-body);
   else if(inHall)entity.y=Math.max(entity.y,hallY-CASTLE.hallHalfHeight+body);
   else if(doorY!==null&&!doorBroken)entity.y=Math.max(entity.y,doorY+body);
-  for(const p of castleProps(entity.y-100,entity.y+100,state)){
+  const scenery=obstacles??[...castleProps(entity.y-100,entity.y+100,state),...arenaCover(state.arena)];
+  for(const p of scenery){
+    if(p.hp<=0)continue;
     const dx=entity.x-p.x,dy=entity.y-p.y,d=Math.hypot(dx,dy),radius=body+p.radius;
-    if(d<radius){const nx=d?dx/d:(entity.x>0?-1:1),ny=d?dy/d:0;entity.x=p.x+nx*radius;entity.y=p.y+ny*radius;}
+    if(d<radius){
+      const nx=d?dx/d:(entity.x>0?-1:1),ny=d?dy/d:0;
+      const limit=halfWidth-body,x=p.x+nx*radius;
+      entity.x=Math.abs(x)<=limit?x:p.x-Math.sign(p.x)*radius;
+      entity.y=Math.abs(x)<=limit?p.y+ny*radius:entity.y;
+    }
   }
   entity.x=clamp(entity.x,-halfWidth+body,halfWidth-body);
+}
+
+export function moveCastleCreature(entity,state,dx,dy,steer=false){
+  const distance=Math.hypot(dx,dy),body=bodyRadius(entity);
+  if(distance<1e-6){constrainCastleEntity(entity,state,body);return;}
+  const endY=entity.y+dy;
+  const obstacles=[...castleColliders(Math.min(entity.y,endY)-110,Math.max(entity.y,endY)+110,state),...arenaCover(state.arena)];
+  const x=entity.x,y=entity.y;
+  const blocked=sweepCircle(entity,body,obstacles,dx,dy);
+  // Give a pursuer meeting scenery head-on a deterministic tangent toward
+  // the aisle. Ordinary knockback only slides and never adds AI steering.
+  if(steer&&blocked&&Math.hypot(entity.x-x,entity.y-y)<distance*.48){
+    const [nx,ny]=blocked,tx=-ny,ty=nx;
+    const inward=-Math.sign(entity.x)*tx+.35*Math.sign(state.player.y-entity.y)*ty;
+    const side=Math.sign(inward)||(entity.id%2?1:-1);
+    sweepCircle(entity,body,obstacles,tx*side*distance,ty*side*distance);
+  }
+  constrainCastleEntity(entity,state,body,obstacles);
 }
 export function validateCastle(value,state){
   if(state.map!=='castle')return value===null;

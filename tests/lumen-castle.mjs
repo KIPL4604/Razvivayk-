@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRun,step,chooseUpgrade,serialize,restore} from '../webapp/frontend/js/lumen/engine.mjs';
-import {CASTLE,CASTLE_DOOR_HP,castleLayout,castleProps,castleGuidance,castleColliders} from '../webapp/frontend/js/lumen/castle.mjs';
+import {CASTLE,CASTLE_DOOR_HP,castleLayout,castleProps,castleGuidance,castleColliders,moveCastleCreature} from '../webapp/frontend/js/lumen/castle.mjs';
 import {MAPS,MAX_WEAPONS,MAX_ARTIFACTS} from '../webapp/frontend/js/lumen/catalog.mjs';
 import {normalizeMeta,mapAvailable,recordProgress,bankCoins} from '../webapp/frontend/js/lumen/economy.mjs';
 import {xpForLevel} from '../webapp/frontend/js/lumen/progression.mjs';
 import {BOSS_VARIANTS,updateBossAttacks} from '../webapp/frontend/js/lumen/bosses.mjs';
 import {arenaCover} from '../webapp/frontend/js/lumen/arena-cover.mjs';
+import {bodyRadius} from '../webapp/frontend/js/lumen/physics.mjs';
+import {updateExpansionWeapons} from '../webapp/frontend/js/lumen/expansion-combat.mjs';
 const dt=1/60;
 const advance=(s,seconds,input={})=>{for(let n=0;n<Math.round(seconds/dt)&&s.status==='playing';n++)step(s,input,dt);};
 function goal(){const s=createRun({map:'castle',seed:430});s.spawnedGuardians=3;s.spawnedElites=4;s.spawnTimer=3;s.level=44;s.xpNext=xpForLevel(44);s.xp=s.xpNext;step(s,{},dt);return s;}
@@ -267,4 +269,48 @@ test('a controlled legal43choice build defeats52000monarchHP with movement and b
   assert.equal(s.arena.phase,'celebrating');s=roundTrip(s);advance(s,3);assert.equal(s.status,'won');
   const meta=normalizeMeta({clearedMaps:['garden','quarry']});
   assert.equal(bankCoins(meta,s),800);assert.equal(bankCoins(meta,roundTrip(s)),0);assert.equal(s.openedChests,1);
+});
+
+test('a pursuing palace guard goes around furniture without phasing through it',()=>{
+  const s=createRun({map:'castle',seed:5});
+  const piano=castleProps(-100,300,s).find(p=>p.kind==='piano');
+  const guard={id:s.nextId++,kind:'palace-guard',x:piano.x,y:piano.y-125,hp:120,maxHp:120,
+    radius:16,speed:94,damage:13,value:2,phase:0,hitFlash:0,guardianStage:0,fireTimer:6,elite:false,slowTime:0,actionTimer:0};
+  s.enemies=[guard];
+  s.player.x=piano.x;s.player.y=piano.y+130;
+  for(let n=0;n<240;n++){
+    s.spawnTimer=3;s.boltTimer=3;step(s,{},dt);
+    for(const obstacle of castleColliders(guard.y-110,guard.y+110,s)){
+      assert(Math.hypot(guard.x-obstacle.x,guard.y-obstacle.y)>=bodyRadius(guard)+obstacle.radius-1e-6);
+    }
+  }
+  assert(guard.y>piano.y+30,'guard should round the piano and reach its far side');
+});
+
+test('a fast displacement stops at live hall cover and passes through destroyed cover',()=>{
+  const s=fight(),pedestal=arenaCover(s.arena)[0];
+  const guard={id:100,kind:'palace-guard',x:pedestal.x,y:pedestal.y-120,radius:16};
+  const travel=240;
+  moveCastleCreature(guard,s,0,travel);
+  assert(Math.abs(guard.y-(pedestal.y-pedestal.radius-bodyRadius(guard)))<1e-6);
+  s.arena.cover[0]=0;
+  guard.y=pedestal.y-120;
+  moveCastleCreature(guard,s,0,travel);
+  assert.equal(guard.y,pedestal.y+120);
+});
+
+test('gravity respects both corridor furniture and fixed hall sentries',()=>{
+  const s=createRun({map:'castle',seed:5}),piano=castleProps(-100,300,s).find(p=>p.kind==='piano');
+  const guard={id:1,kind:'palace-guard',x:piano.x,y:piano.y-125,hp:120,radius:16};
+  s.enemies=[guard];
+  const pull=(run,x,y)=>{
+    run.zones=[{kind:'gravity',x,y,radius:330,damage:0,life:4,maxLife:4,tick:0}];
+    const hooks={hit:()=>{},effect:(state,kind,x,y,radius,life)=>state.effects.push({kind,x,y,radius,life}),limits:{effects:80}};
+    for(let n=0;n<180;n++)updateExpansionWeapons(run,dt,hooks);
+  };
+  pull(s,piano.x,piano.y+115);
+  assert(Math.abs(guard.y-(piano.y-piano.radius-bodyRadius(guard)))<1e-6);
+  const hall=fight(),sentry=hall.enemies.find(e=>e.kind==='palace-guard'),origin={x:sentry.x,y:sentry.y};
+  pull(hall,sentry.x,sentry.y+160);
+  assert.deepEqual({x:sentry.x,y:sentry.y},origin);
 });

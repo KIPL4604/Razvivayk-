@@ -14,16 +14,16 @@ export function bodyRadius(entity) {
   return Math.min(45, entity.radius + padding);
 }
 
-// Sweep the player's circle to its FIRST obstruction, then keep only tangential
-// motion. Walking cannot push a monster, tunnel through it, or cross a closed ring.
-export function movePlayer(player, enemies, dx, dy) {
+// Sweep a foot circle to its first obstruction and keep tangential movement.
+export function sweepCircle(entity, body, obstacles, dx, dy) {
+  let firstNormal = null;
   for (let pass = 0; pass < 4 && Math.hypot(dx,dy) > EPS; pass++) {
     let first = 1, normal = null;
     const a = dx*dx + dy*dy;
-    for (const enemy of enemies) {
-      if (enemy.hp <= 0||enemy.kind==='castle-door') continue;
-      const ox = player.x-enemy.x, oy = player.y-enemy.y;
-      const radius = PLAYER_BODY+bodyRadius(enemy);
+    for (const obstacle of obstacles) {
+      if (obstacle.hp <= 0||obstacle.kind==='castle-door') continue;
+      const ox = entity.x-obstacle.x, oy = entity.y-obstacle.y;
+      const radius = body+bodyRadius(obstacle);
       const b = ox*dx+oy*dy, c = ox*ox+oy*oy-radius*radius;
       if (b >= -EPS) continue; // Outward/tangential motion is always allowed.
       const discriminant = b*b-a*c;
@@ -34,13 +34,17 @@ export function movePlayer(player, enemies, dx, dy) {
       if (length < EPS) continue; // Old overlapping saves are resolved below.
       first = t; normal = [nx/length,ny/length];
     }
-    player.x += dx*first; player.y += dy*first;
+    entity.x += dx*first; entity.y += dy*first;
     if (!normal) break;
+    firstNormal ??= normal;
     dx *= 1-first; dy *= 1-first;
     const inward = Math.min(0,dx*normal[0]+dy*normal[1]);
     dx -= inward*normal[0]; dy -= inward*normal[1];
   }
+  return firstNormal;
 }
+
+export const movePlayer = (player,bodies,dx,dy) => sweepCircle(player,PLAYER_BODY,bodies,dx,dy);
 
 const mass = e => e.kind === 'guardian' ? 5 : e.elite ? 3
   : ['beetle','shardback','palace-guard'].includes(e.kind) ? 2 : 1;

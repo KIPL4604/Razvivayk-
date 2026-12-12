@@ -12,7 +12,7 @@ import {normalizeTraining,validTraining} from './training.mjs';
 import {startArena,updateArena,enforceArenaBoundary,bossDeath,markArenaChestOpened,validateArena,upgradeArenaLayout} from './arena.mjs';
 import {BOSS_IMPACTS,GARDEN_GUARDIANS,updateBossAttacks,validateBossFields} from './bosses.mjs';
 import {arenaCover,gardenFinalReady,strikeArenaCover} from './arena-cover.mjs';
-import {CASTLE,CASTLE_TROOP_LIMIT,createCastle,castleLayout,ensureCastleExit,breakCastleDoor,updateCastleGoal,castleColliders,constrainCastleEntity,validateCastle,castleCreatureStats,updateCastleEnemy,castleWave,isCastleTroop,isHallSentry} from './castle.mjs';
+import {CASTLE,CASTLE_TROOP_LIMIT,createCastle,castleLayout,ensureCastleExit,breakCastleDoor,updateCastleGoal,castleColliders,constrainCastleEntity,moveCastleCreature,validateCastle,castleCreatureStats,updateCastleEnemy,castleWave,isCastleTroop,isHallSentry} from './castle.mjs';
 import {chargeUltimate,insideUltimate,newUltimate,planUltimate,restoreUltimate,ultimateDamage,ULTIMATE_MAX} from './ultimate.mjs';
 
 export const DURATION = 480; // Historical benchmark for older harnesses; no time limit.
@@ -124,8 +124,8 @@ function hit(state, enemy, amount, push = 0,weapon) {
     const dx = enemy.x - state.player.x;
     const dy = enemy.y - state.player.y;
     const distance = Math.hypot(dx, dy) || 1;
-    enemy.x += dx / distance * push;
-    enemy.y += dy / distance * push;
+    if(state.map==='castle')moveCastleCreature(enemy,state,dx/distance*push,dy/distance*push);
+    else {enemy.x += dx / distance * push;enemy.y += dy / distance * push;}
   }
   if (enemy.hp <= 0) {
     if(enemy.kind==='castle-door'&&breakCastleDoor(state,enemy,{effect}))return;
@@ -226,13 +226,28 @@ function spawn(state, guardianStage = 0, wave = waveAt(state.time),elite=false) 
   return true;
 }
 
+function settleCastleMovement(state,enemy,x,y,steer=false){
+  const dx=enemy.x-x,dy=enemy.y-y;
+  enemy.x=x;enemy.y=y;
+  moveCastleCreature(enemy,state,dx,dy,steer);
+}
+
 function creatures(state, dt) {
+  const castle=state.map==='castle';
   for (const enemy of state.enemies) {
     if (enemy.hp <= 0) continue;
     if(['arena-boss','arena-tick','castle-door'].includes(enemy.kind))continue;
     if(state.map==='garden'&&enemy.kind==='guardian'&&!enemy.bossType)Object.assign(enemy,{bossType:GARDEN_GUARDIANS[enemy.guardianStage-1],attackStage:0,actionTimer:0});
-    if(enemy.bossType){updateBossAttacks(state,enemy,dt,{hurt,effect,limits:LIMITS});continue;}
-    if(updateCastleEnemy(state,enemy,dt,{hurt,effect,limits:LIMITS}))continue;
+    const x=enemy.x,y=enemy.y;
+    if(enemy.bossType){
+      updateBossAttacks(state,enemy,dt,{hurt,effect,limits:LIMITS});
+      if(castle)settleCastleMovement(state,enemy,x,y,true);
+      continue;
+    }
+    if(updateCastleEnemy(state,enemy,dt,{hurt,effect,limits:LIMITS})){
+      if(castle&&!isHallSentry(state,enemy))settleCastleMovement(state,enemy,x,y,true);
+      continue;
+    }
     enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
     enemy.slowTime=Math.max(0,(enemy.slowTime||0)-dt);enemy.actionTimer=Math.max(0,(enemy.actionTimer||0)-dt);
     const dx = state.player.x - enemy.x;
@@ -248,6 +263,7 @@ function creatures(state, dt) {
     const speed = enemy.speed * dt*(enemy.slowTime>0?.58:1)*(windup?0:dash?4.5:charging?2.2:raging?1.5:1)*spacing;
     enemy.x += dash?Math.cos(enemy.phase)*speed:(dx - dy * sway) / distance * speed;
     enemy.y += dash?Math.sin(enemy.phase)*speed:(dy + dx * sway) / distance * speed;
+    if(castle)settleCastleMovement(state,enemy,x,y,true);
     if(['quartzling','shardback'].includes(enemy.kind)){
       enemy.fireTimer=Math.max(0,enemy.fireTimer-dt);
       if(enemy.fireTimer<=0&&distance<330){
@@ -503,11 +519,16 @@ function tick(state, input, dt) {
   }
   if(!state.arena||state.arena.phase==='fighting')updateWeapons(state, dt, {hit,effect,limits:LIMITS});
   creatures(state, dt);
-  separateCrowd(state.arena?.kind==='castle'?state.enemies.filter(e=>!isHallSentry(state,e)):state.enemies,player);
+  const crowd=state.arena?.kind==='castle'?state.enemies.filter(e=>!isHallSentry(state,e)):state.enemies;
   if(state.map==='castle'){
+    const positions=crowd.filter(e=>e.hp>0&&!['arena-boss','castle-door','arena-tick'].includes(e.kind))
+      .map(e=>[e,e.x,e.y]);
+    separateCrowd(crowd,player);
     constrainCastleEntity(player,state);
-    for(const e of state.enemies)if(!['arena-boss','castle-door'].includes(e.kind)&&!isHallSentry(state,e))constrainCastleEntity(e,state,Math.min(45,e.radius+12));
-  }
+    for(const [enemy,x,y] of positions){
+      if(enemy.x!==x||enemy.y!==y)settleCastleMovement(state,enemy,x,y);
+    }
+  }else separateCrowd(crowd,player);
   const contacts=state.arena?.phase==='forming'?[]:touchingEnemies(state);
   if(state.contactTimer<=0&&contacts.length&&hurt(state,contactDamage(contacts),.2)){
     state.contactTimer=CONTACT_PERIOD;

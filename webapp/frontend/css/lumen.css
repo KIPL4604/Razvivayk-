@@ -350,7 +350,7 @@ html.lumen-active,html.lumen-active body{overflow:hidden;overscroll-behavior:non
 .lumen-ultimate-title {
   position: absolute;
   z-index: 8;
-  top: max(20%,calc(var(--lumen-safe-top,0px) + 60px));
+  bottom: max(15%,calc(var(--lumen-safe-bottom,0px) + 48px));
   left: 50%;
   width: max-content;
   max-width: min(94%,690px);
@@ -360,7 +360,7 @@ html.lumen-active,html.lumen-active body{overflow:hidden;overscroll-behavior:non
   padding: 8px 18px;
   background: linear-gradient(90deg,transparent,#140d19e0 19%,#140d19e0 81%,transparent);
   color: var(--ultimate-accent,#ffe2a5);
-  font: 500 clamp(20px,4vw,47px)/1.16 LumenSquare,monospace;
+  font: 500 clamp(19px,3vw,34px)/1.16 LumenSquare,monospace;
   text-shadow: 0 2px #170e19,0 6px 16px #0e0912;
 }
 .lumen-ultimate-title[hidden] { display:none; }

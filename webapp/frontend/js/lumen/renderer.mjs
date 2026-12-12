@@ -8,7 +8,7 @@ import {ARENA_HAZARD_INSET} from './arena.mjs';
 import {arenaCover} from './arena-cover.mjs';
 import {WeaponVFX,arenaCamera} from './weapon-vfx.mjs';
 import {CastleView,CASTLE_HALL_VISUAL} from './castle-view.mjs';
-import {drawUltimate,drawUltimateScars} from './ultimate-vfx.mjs';
+import {drawUltimate,drawUltimateScars,warmUltimateArt} from './ultimate-vfx.mjs';
 import {EnemyVFX} from './enemy-vfx.mjs';
 import {castleLayout,MOTH_SPREAD} from './castle.mjs';
 
@@ -341,6 +341,10 @@ export class Renderer {
     const teleport=state.arena?.kind==='garden'&&this.arena!==state.arena;
     const c = this.ctx, p = teleport?state.player:{...state.player,...this.pose(state.player)}, t = state.time || 0;
     this.map=state.map||'garden';
+    if(this.ultimateArtCharacter!==state.character){
+      this.ultimateArtCharacter=state.character;
+      warmUltimateArt(state.character);
+    }
     this.arena=state.arena;
     const bossArt=this.art.manifest.actors['boss-monarch'],heroArt=this.art.manifest.actors[state.character];
     const proposed=this.map==='castle'?this.castleView.camera(this.width,this.height,this.baseScale,p,this.arena,{...this.castleInsets,layout:castleLayout(state),bossAnchor:bossArt?.anchor?.[1]/bossArt?.frameSize||.94,heroAnchor:heroArt?.anchor?.[1]/heroArt?.frameSize||.94}):arenaCamera(this.width,this.height,this.baseScale,p,this.arena,['garden','quarry'].includes(this.map)?{...this.arenaInsets,bossHeight:this.map==='garden'?460:500}:undefined);
