@@ -1,5 +1,6 @@
 import {ULTIMATE_DURATION,ULTIMATE_IMPACT,ULTIMATES} from './ultimate.mjs';
 import {assetBytes} from './asset-cache.mjs';
+import {ultimateAtlases} from './ultimate-art-manifest.mjs';
 
 const TAU=Math.PI*2;
 const clamp=n=>Math.max(0,Math.min(1,n));
@@ -11,38 +12,56 @@ const keeperFiles=[
   ['shards',129564,'71c41099a61d1365772a32ce78735db8004f7e7c2b340306bb9a5198a711eb2b'],
   ['scar',61508,'3d2f6bb19f05b9f19f404df8ea70dd780018c7bce6e1645163a23dd94d5c4d10'],
 ];
-const keeperArt=new Map(),keeperLoading=new Set();
+let activeArt;
 
 export function warmUltimateArt(character){
-  if(character!=='keeper')return;
-  for(const [name,bytes,sha256] of keeperFiles){
-    if(keeperArt.has(name)||keeperLoading.has(name))continue;
-    keeperLoading.add(name);
-    void assetBytes({file:`ultimate/keeper-${name}.webp`,bytes,sha256},undefined,{recover:true,priority:'low'})
+  const atlas=ultimateAtlases[character];
+  const files=character==='keeper'?keeperFiles:atlas?[['atlas',atlas.bytes,atlas.sha256]]:[];
+  if(activeArt?.character!==character)activeArt={character,images:new Map(),loading:new Set()};
+  const art=activeArt;
+  for(const [name,bytes,sha256] of files){
+    if(art.images.has(name)||art.loading.has(name))continue;
+    art.loading.add(name);
+    const file=character==='keeper'?`ultimate/keeper-${name}.webp`:`ultimate/${character}.webp`;
+    void assetBytes({file,bytes,sha256},undefined,{recover:true,priority:'low'})
       .then(async data=>{
         const src=URL.createObjectURL(new Blob([data],{type:'image/webp'}));
         try{
           const image=new Image();
           image.src=src;
           await image.decode();
-          keeperArt.set(name,image);
+          if(activeArt===art)art.images.set(name,image);
         }finally{URL.revokeObjectURL(src);}
       })
-      .catch(()=>{}) // Effects are optional for simulation and save recovery.
-      .finally(()=>keeperLoading.delete(name));
+      .catch(()=>{}) // A stalled transfer leaves the readable gameplay cue available.
+      .finally(()=>art.loading.delete(name));
   }
 }
 
-function paint(c,name,x,y,width,height,opacity,angle=0,anchorX=.5,anchorY=.5){
-  const image=keeperArt.get(name);
+function paintImage(c,image,source,x,y,width,height,opacity,angle=0,anchorX=.5,anchorY=.5,flipX=false){
   if(opacity<=0||!image)return;
   c.save();
   c.translate(x,y);
   c.rotate(angle);
+  if(flipX)c.scale(-1,1);
   c.globalAlpha=clamp(opacity);
   c.imageSmoothingEnabled=true;
-  c.drawImage(image,-width*anchorX,-height*anchorY,width,height);
+  const destination=[-width*anchorX,-height*anchorY,width,height];
+  if(source)c.drawImage(image,...source,...destination);
+  else c.drawImage(image,...destination);
   c.restore();
+}
+
+function paint(c,name,...placement){
+  paintImage(c,activeArt?.images.get(name),null,...placement);
+}
+
+function paintAtlas(c,character,layer,...placement){
+  const frame=ultimateAtlases[character]?.frames[layer];
+  const image=activeArt?.character===character&&activeArt.images.get('atlas');
+  if(!frame||!image)return false;
+  paintImage(c,image,frame,...placement);
+  return true;
 }
 
 function stroke(c,points,width,color,alpha=1,closed=false){
@@ -73,19 +92,17 @@ export function drawUltimateScars(r,scars){
     if(x<-size||y<-size||x>r.canvas.width+size||y>r.canvas.height+size)continue;
     if(profile.style==='hammer'){
       paint(c,'scar',x,y,size*1.35,size*.85,.67,Math.sin(scar.aim)*.24);
+      continue;
     }
-    else if(profile.width)stroke(c,crackPoints(x,y,scar.aim,size*.83,39),2.6*r.dpr,profile.color,.24);
-    else{
-      rim(c,x,y,size*.55,size*.3,'#211019',7*r.dpr,.65);
-      rim(c,x,y,size*.55,size*.3,profile.color,r.dpr,.23);
-    }
+    const direction=profile.width?scar.aim:Math.sin(scar.aim)*.20;
+    const footprint=profile.width?size*.88:size*1.28;
+    const thickness=profile.width?profile.width*r.zoom*.65:size*.78;
+    if(paintAtlas(c,scar.character,'scar',x,y,footprint,thickness,.65,direction,profile.width?.04:.5))continue;
+    if(profile.width)stroke(c,crackPoints(x,y,scar.aim,size*.83,39),2.6*r.dpr,profile.color,.24);
+    else rim(c,x,y,size*.55,size*.3,profile.color,r.dpr,.34);
+
   }
   c.restore();
-}
-
-function polygon(c,x,y,radius,sides,angle,color,width,alpha){
-  const points=Array.from({length:sides},(_,i)=>[x+Math.cos(angle+i*TAU/sides)*radius,y+Math.sin(angle+i*TAU/sides)*radius]);
-  stroke(c,points,width,color,alpha,true);
 }
 
 function trails(c,x,y,radius,color,amount,life,dpr,vertical=false){
@@ -134,58 +151,64 @@ function drawKeeperHammer(c,r,x,y,build,after,wind,reduced){
   paint(c,'hammer',gripX,gripY,height*.64,height,wind?reveal:1-after*3.1,angle,.51,.73);
 }
 
-function shape(c,style,x,y,aim,radius,color,amount,dpr){
-  const double=(points,width=2)=>{stroke(c,points,width*dpr*3,color,amount*.22);stroke(c,points,width*dpr,'#fff2dc',amount*.82);};
-  const around=(spread=1)=>rim(c,x,y,radius*spread,radius*.61*spread,color,3*dpr,amount*.74);
-  if(style==='beam'||style==='lance'||style==='frost'||style==='fan'){
-    const wings=style==='fan'?7:style==='lance'?3:1;
-    for(let n=0;n<wings;n++){
-      const bearing=aim+(n-(wings-1)/2)*(style==='fan'?.19:.08);
-      const end=[x+Math.cos(bearing)*radius,y+Math.sin(bearing)*radius];
-      double([[x,y],end],style==='lance'?4:style==='beam'?3:1.75);
-      if(style==='frost')for(let i=1;i<=5;i++){
-        const px=x+(end[0]-x)*i/6,py=y+(end[1]-y)*i/6;
-        polygon(c,px,py,radius*.079,6,bearing,color,2*dpr,amount);
-      }
-    }
-  }else if(style==='eruption'){
-    around();around(.71);
-    for(let n=0;n<9;n++){
-      const a=n*TAU/9,px=x+Math.cos(a)*radius*.71,py=y+Math.sin(a)*radius*.45;
-      double([[px-8*dpr,py],[px,py-radius*(.11+hash(n,14)*.29)],[px+7*dpr,py]],2);
-    }
-  }else if(style==='slashes'){
-    for(const angle of [aim+.52,aim-.76])double([
-      [x-Math.cos(angle)*radius,y-Math.sin(angle)*radius*.67],[x,y],[x+Math.cos(angle)*radius,y+Math.sin(angle)*radius*.67]
-    ],3);
-  }else if(style==='storm'){
-    around(.85);
-    for(let n=0;n<7;n++)double(crackPoints(x,y,aim+n*TAU/7,radius,n+8),2);
-  }else if(style==='ricochet'){
-    polygon(c,x,y,radius*.8,3,aim,color,4*dpr,amount);
-    polygon(c,x,y,radius*.63,3,aim+.36,'#fff2bc',1.5*dpr,amount);
-    polygon(c,x,y,radius*.44,6,aim,color,2*dpr,amount*.6);
-  }else if(style==='bell'){
-    for(const spread of [.48,.72,1])around(spread);
-    for(let n=0;n<8;n++){
-      const a=n*TAU/8,px=x+Math.cos(a)*radius*.72,py=y+Math.sin(a)*radius*.45;
-      polygon(c,px,py,6*dpr,4,a,color,2*dpr,amount);
-    }
-  }else if(style==='meteor'){
-    around(.83);
-    for(let n=0;n<7;n++){
-      const a=n*TAU/7,px=x+Math.cos(a)*radius*.76,py=y+Math.sin(a)*radius*.54;
-      double([[px-radius*.21,py-radius*.49],[px,py]],2.5);
-      rim(c,px,py,14*dpr,8*dpr,color,2*dpr,amount*.75);
-    }
-  }else if(style==='eclipse'){
-    around();around(.62);
-    polygon(c,x,y,radius*.65,12,aim,'#fff2bc',2*dpr,amount);
-    for(let n=0;n<12;n++){
-      const a=n*TAU/12;
-      double([[x+Math.cos(a)*radius*.43,y+Math.sin(a)*radius*.30],[x+Math.cos(a)*radius,y+Math.sin(a)*radius*.72]],1);
-    }
+// Pose, charge envelope and arc are tuned to the weight of the weapon.
+const casting={
+  scout:{jump:36,tilt:.24,grip:-.27,height:.91,charge:.66},
+  alchemist:{jump:52,tilt:-.83,grip:.23,height:.79,charge:.79},
+  ranger:{jump:27,tilt:.65,grip:.26,height:.93,charge:.58},
+  duelist:{jump:78,tilt:-.73,grip:.27,height:1.04,charge:.69},
+  stormcaller:{jump:44,tilt:-.25,grip:.24,height:1.18,charge:.85},
+  artificer:{jump:36,tilt:.53,grip:.30,height:.86,charge:.84,spin:2.1},
+  sentinel:{jump:39,tilt:1.0,grip:.29,height:1.14,charge:.68},
+  tinkerer:{jump:25,tilt:-.45,grip:.28,height:.84,charge:.64},
+  cantor:{jump:19,tilt:.13,grip:.23,height:.99,charge:.89},
+  astronomer:{jump:82,tilt:.30,grip:-.27,height:.92,charge:1.08,spin:.75},
+  heliarch:{jump:63,tilt:-.19,grip:.20,height:1.12,charge:1.02},
+};
+
+function atlasAspect(character,frame){
+  const [, ,width,height]=ultimateAtlases[character].frames[frame];
+  return width/height;
+}
+
+function drawHeroFocus(r,character,x,y,aim,build,after,wind,reduced,layer){
+  const cast=casting[character],c=r.ctx;
+  if(!cast||!ultimateAtlases[character])return;
+  const facing=Math.cos(aim)<0?-1:1;
+  const entry=clamp((build-.09)/.25),snap=clamp((build-.73)/.27),settle=wind?0:after;
+  const size=Math.min(r.canvas.width*.35,Math.max(108*r.dpr,170*r.zoom));
+  const gx=x+facing*size*cast.grip,gy=y-size*.25;
+  const angle=reduced?0:facing*(cast.tilt+snap*.49-settle*.75)+(cast.spin||0)*snap;
+  if(layer==='charge'){
+    if(!wind)return;
+    const strength=entry*(1-snap*.42);
+    const width=size*cast.charge*(.48+build*.73);
+    const height=width/atlasAspect(character,'charge');
+    paintAtlas(c,character,'charge',gx,gy-size*.40,width,height,strength*(reduced?.65:.84),reduced?0:(build-.50)*.29);
+  }else{
+    const height=size*cast.height*(.77+.23*entry),width=height*atlasAspect(character,'weapon');
+    paintAtlas(c,character,'weapon',gx,gy,width,height,wind?entry:1-after*3.1,angle,.51,.73,facing<0);
   }
+}
+
+function drawHeroImpact(r,plan,x,y,radius,phase,reduced){
+  const {character,profile,aim}=plan,c=r.ctx;
+  const directional=profile.width>0;
+  const progress=Math.sqrt(phase);
+  const alpha=(1-clamp((phase-.08)/.92))*(reduced?.72:1);
+  const meteor=profile.style==='meteor';
+  const reach=directional?radius*(.86+.14*progress):radius*(reduced?1.54:1.23+.46*progress)*(meteor?1.12:1);
+  const height=directional?Math.min(profile.width*r.zoom*1.26,reach*.8):reach*(meteor?.81:.64);
+  const lift=meteor&&!reduced?height*.32*(1-progress):0;
+  const angle=directional?aim:profile.style==='slashes'?aim*.48:Math.sin(aim)*.16;
+  if(paintAtlas(c,character,'impact',x,y-lift,reach,height,alpha,angle,directional?.045:.5)){
+    if(!reduced&&['slashes','ricochet','bell','storm'].includes(profile.style)){
+      const echo=reach*(1.08+phase*.18);
+      paintAtlas(c,character,'impact',x,y,echo,height*1.16,alpha*phase*.37,angle+(profile.style==='slashes'?.14:0));
+    }
+  }else if(directional){
+    stroke(c,[[x,y],[x+Math.cos(aim)*reach,y+Math.sin(aim)*reach]],3*r.dpr,profile.color,alpha);
+  }else rim(c,x,y,reach*.50,height*.50,profile.color,2*r.dpr,alpha);
 }
 
 export function drawUltimate(r,cinema){
@@ -195,7 +218,7 @@ export function drawUltimate(r,cinema){
   const build=clamp(t/ULTIMATE_IMPACT),after=clamp((t-ULTIMATE_IMPACT)/(ULTIMATE_DURATION-ULTIMATE_IMPACT));
   const radius=Math.min(profile.range*r.zoom,r.canvas.width*.80);
   const color=profile.color,dpr=r.dpr,wind=t<ULTIMATE_IMPACT,keeper=profile.style==='hammer';
-  const jump=!reduced&&wind?Math.sin(Math.PI*build)*(keeper?108:58):0;
+  const jump=!reduced&&wind?Math.sin(Math.PI*build)*(keeper?108:casting[character]?.jump||0):0;
   c.save();c.fillStyle='#090713';c.globalAlpha=wind?.38*Math.sin(build*Math.PI*.85):.18*(1-after);
   c.fillRect(0,0,r.canvas.width,r.canvas.height);
   c.globalAlpha=1;
@@ -204,26 +227,22 @@ export function drawUltimate(r,cinema){
     c.globalAlpha=.83;c.fillStyle='#0b0810';c.fillRect(0,0,r.canvas.width,border);c.fillRect(0,r.canvas.height-border,r.canvas.width,border);
   }
   if(wind){
-    const focusY=py-jump*r.zoom-44*r.zoom;
-    rim(c,px,py,radius*(.20+build*.55),radius*(.12+build*.27),color,2*dpr,.44+build*.19);
-    if(!reduced&&!keeper){
-      for(let n=0;n<3;n++)polygon(c,px,focusY,radius*(.20+build*.18+n*.065),4+n*2,t*(n%2?1.6:-1.6),color,dpr,.20+n*.1);
-      trails(c,px,focusY,radius*(.78-build*.4),color,r.width<600?20:34,.5,dpr,true);
+    if(keeper||!profile.width){
+      rim(c,px,py,radius*(.20+build*.55),radius*(.12+build*.27),color,2*dpr,keeper?.44+build*.19:.30);
+    }else{
+      const line=radius*(.17+.54*build);
+      stroke(c,[[px,py],[px+Math.cos(aim)*line,py+Math.sin(aim)*line]],1.25*dpr,color,build*.35);
     }
-    if(!keeper&&build>.48)shape(c,profile.style,px,py,aim,radius*(.30+build*.13),color,.27,dpr);
+    if(!keeper)drawHeroFocus(r,character,px,py-jump*r.zoom,aim,build,after,wind,reduced,'charge');
   }else{
-    const spread=reduced?.88:.51+.49*Math.sqrt(after);
-    const fade=(.98-.9*Math.max(0,after-.17))*(reduced?.65:1);
-    aura(c,px,py,radius*(.45+after*.44),color,(1-after)*(reduced?.44:.97));
+    aura(c,px,py,radius*(.45+after*.44),color,(1-after)*(reduced?.30:keeper?.97:.58));
     if(keeper)drawKeeperImpact(c,px,py,radius,after,reduced);
-    else shape(c,profile.style,px,py,aim,radius*spread,color,fade,dpr);
-    if(!reduced&&!keeper){
-      trails(c,px,py,radius*(.54+after*.76),color,r.width<600?30:48,1-after,dpr);
-      rim(c,px,py,radius*(.42+after*.88),radius*(.18+after*.53),color,(1+3*(1-after))*dpr,(1-after)*.75);
-    }
+    else drawHeroImpact(r,plan,px,py,radius,after,reduced);
+    if(!reduced&&!keeper&&!profile.width)trails(c,px,py,radius*(.54+after*.76),color,r.width<600?12:20,(1-after)*.55,dpr);
   }
   c.globalAlpha=1;
   r.actor(character,wind&&build<.42?'idle':'attack',x,y-jump,wind?128:103,t,wind?.45:ULTIMATE_IMPACT,Math.cos(aim)<0);
   if(keeper)drawKeeperHammer(c,r,px,py-jump*r.zoom,build,after,wind,reduced);
+  else drawHeroFocus(r,character,px,py-jump*r.zoom,aim,build,after,wind,reduced,'weapon');
   c.restore();
 }

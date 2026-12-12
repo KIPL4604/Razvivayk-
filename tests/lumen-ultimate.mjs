@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {CHARACTERS,weaponStats} from '../webapp/frontend/js/lumen/catalog.mjs';
 import {createRun,releaseUltimate,restore,serialize,step} from '../webapp/frontend/js/lumen/engine.mjs';
 import {CASTLE_TROOP_LIMIT,isCastleTroop} from '../webapp/frontend/js/lumen/castle.mjs';
 import {ULTIMATES,ULTIMATE_MAX,planUltimate,ultimateScene} from '../webapp/frontend/js/lumen/ultimate.mjs';
+import {ultimateAtlases} from '../webapp/frontend/js/lumen/ultimate-art-manifest.mjs';
 
 const trooper=(id,x,y,hp=650,kind='palace-guard')=>({
   id,kind,x,y,hp,maxHp:hp,radius:16,speed:0,damage:0,value:12,
@@ -57,4 +60,20 @@ test('a gallery line cannot seal the corridor and spawns stay within the troop b
   for(let n=0;n<75;n++)step(s,{y:-1},1/60);
   assert(s.player.y<y-140);
   assert(s.enemies.filter(isCastleTroop).length<=CASTLE_TROOP_LIMIT);
+});
+
+test('each non-Keeper ultimate has four transparent sprites in a fingerprinted atlas',async()=>{
+  assert.deepEqual(Object.keys(ultimateAtlases),Object.keys(CHARACTERS).filter(key=>key!=='keeper'));
+  for(const [character,{bytes,sha256,frames}] of Object.entries(ultimateAtlases)){
+    const data=await readFile(new URL(`../webapp/frontend/assets/lumen/ultimate/${character}.webp`,import.meta.url));
+    assert.equal(data.length,bytes,character);
+    assert.equal(createHash('sha256').update(data).digest('hex'),sha256,character);
+    assert.equal(data.toString('ascii',8,16),'WEBPVP8X',character);
+    assert.ok(data[20]&0x10,`${character} keeps its alpha channel`);
+    const width=data.readUIntLE(24,3)+1,height=data.readUIntLE(27,3)+1;
+    assert.deepEqual(Object.keys(frames),['weapon','charge','impact','scar']);
+    for(const [layer,[x,y,w,h]] of Object.entries(frames)){
+      assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=width&&y+h<=height,`${character} ${layer} is outside the atlas`);
+    }
+  }
 });
