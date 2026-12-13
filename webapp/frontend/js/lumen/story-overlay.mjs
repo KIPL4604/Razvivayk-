@@ -50,7 +50,7 @@ export class StoryOverlay{
   this.root.innerHTML=`<div class="lumen-story-shell" role="dialog" aria-modal="true" aria-labelledby="lumenStoryTitle" data-lumen-scroll>
    <header class="lumen-story-header"><span>${escape(scene.world)}</span><button type="button" data-story-action="skip">${scene.kind==='ultimate'?'Пропустить реплики':'Пропустить'} <span aria-hidden="true">↗</span></button></header>
    <div class="lumen-story-landscape" aria-hidden="true"><picture><source media="(max-width:767px)" srcset="${smallLandscape}"><img src="${previewLandscape?smallLandscape:assetURL('story-world-'+world+'.webp')}" alt="" width="1536" height="1024" fetchpriority="low"></picture>${scene.silhouette?`<img class="lumen-story-foreshadow" src="${assetURL('story-'+scene.portrait+'.png')}" alt="" width="384" height="384">`:''}</div>
-   <div class="lumen-story-heading"><p class="lumen-story-chapter">${scene.kind==='ultimate'?'Ульта':'Пропавшая экспедиция'}</p><h2 id="lumenStoryTitle">${escape(scene.title)}</h2></div>
+   <div class="lumen-story-heading"><p class="lumen-story-chapter">${scene.kind==='ultimate'?'Ульта':escape(scene.chapter||'Пропавшая экспедиция')}</p><h2 id="lumenStoryTitle">${escape(scene.title)}</h2></div>
    <div class="lumen-story-cast" aria-hidden="true">${portrait(heroId,'hero')}${portrait(scene.portrait,'partner')}</div>
    <div class="lumen-story-copy">
     <button type="button" class="lumen-story-line" data-story-action="advance">

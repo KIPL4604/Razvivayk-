@@ -12,7 +12,7 @@ const LAB_LAYOUT=[
   [[300,456,'sample']],
   [[348,456,'computer']]
 ];
-function room(id,title,subtitle,{entry=672,exit=672,walls=[],ladders=[],stairs=[],bridges=[],decor=[],lights=[],vent=null,gate=null,people=[],props=[],extras=[],spawn=null,biome='lab',water=[]}={}){
+function room(id,title,subtitle,{entry=672,exit=672,walls=[],ladders=[],stairs=[],bridges=[],decor=[],lights=[],vent=null,gate=null,people=[],props=[],extras=[],spawn=null,biome='lab',water=[],signal=null}={}){
   const cells=new Uint8Array(COLS*ROWS);
   const fill=(x,y,w,h,value)=>{for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)cells[j*COLS+i]=value;};
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(x<2||x>29||y<2||y>=ROWS-2)cells[y*COLS+x]=1;
@@ -67,7 +67,7 @@ function room(id,title,subtitle,{entry=672,exit=672,walls=[],ladders=[],stairs=[
     objects.push(placed);
   }
   if(id===2||id===6)objects.push(makeProp(id+':reagent-cabinet','cabinet',110,427));
-  return Object.freeze({id,title,subtitle,cells,portals,spawn:spawn||[92,entry-40],walls,ladders,stairs,treads,rungs,bridges,decor,v3Objects,v4Objects,stations,biome,water,
+  return Object.freeze({id,title,subtitle,cells,portals,spawn:spawn||[92,entry-40],walls,ladders,stairs,treads,rungs,bridges,decor,v3Objects,v4Objects,stations,biome,water,signal,
     legacyObjects:LEGACY_LAYOUT.objects[id],vent:vent?{...vent,h:24}:null,gate:door,
     vines:objects.filter(o=>o.kind==='nest').map(o=>({x:o.x-32,y:o.y-96,w:112,h:190})),
     enemies:people.map((p,i)=>({id:`${id}:e${i}`,kind:p[0]==='tech'?'scientist':p[0],x:p[1],y:(p[2]||672)-26,dir:-1,home:p[1],hp:p[0]==='tech'?3:p[0]==='flamer'?6:5})),objects});
@@ -144,8 +144,8 @@ export const ROOMS=Object.freeze([
     people:[['tech',230,456],['guard',620,672]],
     props:[['nest',76,610],['tank',144,646],['crate',500,646]],
     decor:[]}),
-  room(7,'08 / Топь','Полевая станция над водой. Обойди дозор, поднимись по мосткам и выйди из периметра.',{
-    entry:672,exit:240,biome:'swamp',water:[{x:58,y:600,w:650,h:72}],
+  room(7,'08 / Топь','Слева наверху бьётся второе сердце. Ответь ему эхом или уходи через правый выход.',{
+    entry:672,exit:240,biome:'swamp',signal:{x:120,y:190},water:[{x:58,y:600,w:650,h:72}],
     walls:[[2,10,12,1],[21,10,9,1],[2,19,10,1],[18,19,12,1],[12,25,5,1]],
     ladders:[[228,456,672],[492,240,456],[636,456,672]],
     stairs:[{x:300,base:456,count:18,run:12,rise:12}],

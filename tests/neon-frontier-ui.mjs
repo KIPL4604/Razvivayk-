@@ -65,8 +65,14 @@ try {
   await dock("launch").press("Enter");
   await flight("playing").waitFor();
   await snap("flight-mobile");
+  assert.equal(await game("sector").textContent(), "01/03");
+  assert.equal(await game("rescued").textContent(), "Спасено 0/3");
+  assert.equal(await game("sound").getAttribute("aria-pressed"), "false");
+  await game("sound").tap();
+  assert.equal(await game("sound").getAttribute("aria-pressed"), "true");
   await page.keyboard.press("Escape");
   await flight("paused").waitFor();
+  assert.match(await game("detail").textContent(), /капсулу/);
   await game("dock").tap();
   assert.match(await dock("launch").innerText(), /Продолжить вылет/);
   await dock("launch").press("Enter");

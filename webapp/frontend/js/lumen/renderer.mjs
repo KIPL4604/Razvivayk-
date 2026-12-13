@@ -3,6 +3,7 @@ import {WEAPONS,weaponStats,BOSSES,MAPS} from './catalog.mjs';
 import {bodyRadius,PLAYER_BODY} from './physics.mjs';
 import {BOSS_IMPACTS,BOSS_VARIANTS,bossCast} from './bosses.mjs';
 import {drawBossAim,drawBossFlight,drawBossImpact} from './boss-vfx.mjs';
+import {drawLamp} from './northern-view.mjs';
 import {drawFireflies,chestLight} from './biome-vfx.mjs';
 import {ARENA_HAZARD_INSET} from './arena.mjs';
 import {arenaCover} from './arena-cover.mjs';
@@ -481,6 +482,7 @@ export class Renderer {
         c.fillRect(x - round(width / 2), y + 1, Math.max(0, round(width * entity.hp / entity.maxHp)), 1);
       }
     }
+    if(!preview&&!cinema&&state.north)drawLamp(this,state);
     for (const shot of state.projectiles || []) {
       const point=this.pose(shot,'shots'),[x, y] = this.at(point.x, point.y);
       if(shot.hostile&&this.map==='castle'&&this.castleView.projectile(this,shot,point))continue;

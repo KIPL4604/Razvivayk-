@@ -1,5 +1,6 @@
 import {BOSS_VARIANTS} from './bosses.mjs';
 import {BOSSES,MAPS} from './catalog.mjs';
+import {LAMP_COUNT} from './northern-line.mjs';
 
 const line=(speaker,text,emotion,portrait)=>({speaker,text,emotion,portrait});
 const worlds={
@@ -19,6 +20,7 @@ const worlds={
   line('hero','А остальные?'),
   line('Мира','Тарена увели в замок. Эсса исчезла. Бран ушёл со стражей. Савел… остался с ранеными. Он погиб.'),
   line('hero','Его сумку вернём домой. А ты больше не будешь держать этот регулятор одна.'),
+  line('Лея','Вот накладная на наши детали. Северная линия, вчерашнее число. Видишь щербинку на печати?'),
   line('Агна','Принимаю вас. Вышлем воду и помощь. Иди в карьер — ищи Тарена.'),
  ]},
  quarry:{boss:'overseer',accent:'#c2ade2',intro:[
@@ -38,6 +40,7 @@ const worlds={
   line('Лея','В призме два ремонтных сечения. С Мирой разделим её на два малых огня. Но нужен запас энергии на время разреза.'),
   line('hero','Агна, мы выведем людей и спасём оба поселения. Сможете дать пусковой заряд?'),
   line('Агна','У ворот выставим двойную охрану. Дадим заряд по вашему сигналу.'),
+  line('Лея','Опять печать со щербинкой. Возчики с белыми фонарями привозили нам детали. А увозили людей. По списку.'),
   line('Мира','Тогда к замку. Регулятор уже держится сам — мы идём с тобой.'),
  ]},
  castle:{boss:'monarch',accent:'#dfb676',intro:[
@@ -59,26 +62,94 @@ const worlds={
   line('hero','Тарен, на счёт три беги к Мире. Я открою вам дорогу!','anger'),
  ],after:[
   line('Мира','Разрез готов. Лея, держи настройку. Оба фрагмента светятся!'),
-  line('Эсса','Архив остаётся здесь. Схемы у меня. Выводим последних.'),
+  line('Эсса','Схемы у меня. Вот и путь к Рубежу. За Кратером на карте пусто. Даже пометка есть: «Немая полоса».','shock','npc-essa'),
   line('hero','Тарен, обопрись на меня. В этот раз возвращаемся вместе.'),
-  line('Тарен','О Савеле я расскажу сам. И о том, почему промолчал, тоже.'),
+  line('Тарен','О Савеле я расскажу сам. И о том, почему промолчал, тоже.','resolve','npc-taren'),
   line('Бран','В Пристани я расскажу о воротах и конвое. Спасённые имеют право знать, кто их запер.'),
   line('Агна','Пристань держится. Перевал отвечает устойчивым огнём. У нас снова есть соседи.'),
+  line('Тарен','С утра починю тебе окно. Сколько раз я в него стучал, а рама всё дребезжит.','relief','npc-taren'),
+  line('hero','Не чини. В дальнем конце двора слышно, когда ты дома.','relief'),
   line('Спустя неделю · станция Рубеж','Пристань, видим ваш огонь. К вам идёт караван с белыми фонарями. На документах будет наша печать. Мы этот караван не отправляли.'),
  ]},
- crater:{boss:'matriarch',accent:'#d1aa76',intro:[line('hero','Рой замкнул кольцо вокруг источника. Пройду к матриарху — и освобожу путь.')],before:[line('hero','Кольцо смыкается. Держаться ближе к центру и следить за предупреждениями.')],after:[line('hero','Кольцо разрушено. Можно возвращаться к маяку.')]},
+ crater:{boss:'matriarch',accent:'#ffcf93',intro:[
+  line('Тарен','С Рубежа клянутся, что караван чужой. А там, в головной повозке, сидит моя школьная учительница.','shock','npc-taren'),
+  line('hero','Вера? Семнадцать лет назад её имя вычеркнули из списка живых.','shock'),
+  line('Вера','За мной трое саней с Тихого берега. Рой отрезал их в Кратере. В Немой полосе даже крик не слышен.'),
+  line('Эсса','На твоей накладной печать со щербинкой. Я видела такую в карьере. Куда вы увозили людей?','anger','npc-essa'),
+  line('Вера','К тем, кто их ждал. Не веришь — посмотри на оборот. Там расписки. Мы везли их домой.'),
+  line('hero','Первый огонь уже видно. Если зажгу все три, с Рубежа увидят, где пройти.','resolve'),
+  line('Тарен','Ищи белые фонари. Подойди к каждому. А я останусь здесь и буду стучать по трубе. Ты знаешь как.','relief','npc-taren'),
+ ],before:[
+  line('hero','Слышишь? Три удара, пауза, ещё два. Даже здесь. Подо льдом идёт старая труба!','shock'),
+  line('Эсса','Матриарх свила гнездо над ней. Пока рой здесь, людям не пройти.','fear','npc-essa'),
+  line('Вера','Штамп сделала я. С дворцовой отметкой нас пропускали порожняком. С чужой печатью мы могли увозить людей.'),
+  line('hero','После боя встретимся у трубы. В этот раз никто не поедет под чужой фамилией.','resolve'),
+ ],after:[
+  line('Тарен','Последние сани у ворот. Вера обнимает всех по очереди. Даже сторожевого пса.','relief','npc-taren'),
+  line('Вера','Вот печать. Щербинка от гвоздя. Я вырезала её на кухне, пока во дворе ждали первую девочку.'),
+  line('hero','Можешь отдать ей. Вон она, в синем пальто. Теперь сама встречает поезда.','relief'),
+ ]},
 };
-export function worldScene(map,phase='intro'){
- const world=worlds[map]||worlds.garden;
- return {id:`${phase}:${map}`,map:Object.hasOwn(worlds,map)?map:'garden',bossName:BOSS_VARIANTS[world.boss].name,world:MAPS[map]?.name||MAPS.garden.name,title:phase==='intro'?({garden:'Пять пустых крюков',quarry:'Чужая версия',castle:'Приём не окончен',crater:'Замкнутое гнездо'}[map]||'Пропавшая экспедиция'):phase==='after'?'Дорога продолжается':BOSS_VARIANTS[world.boss].name,
-  portrait:BOSS_VARIANTS[world.boss].sprite,silhouette:phase==='intro',accent:world.accent,lines:world[phase==='before'?'before':phase==='after'?'after':'intro']};
+
+const crossings={
+ path:[
+  line('Эсса','Рубеж не видит весь путь. Пройдём обратно пешком, от трубы к трубе. Я возьму первую смену.','resolve','npc-essa'),
+  line('hero','Завтра пойдём вместе. А сегодня повесим у ворот чистый лист. Кто вернулся, пусть сам впишет своё имя.','relief'),
+  line('Вера','Дай карандаш. Семнадцать лет жду своей очереди.'),
+ ],
+ line:[
+  line('Рубеж','Видим три огня. Пристань, впервые за семнадцать лет у нас на карте есть дорога до самого берега.'),
+  line('hero','Первый пост назовите в честь Савела. На обратном пути я привезу туда его сумку.','resolve'),
+  line('Тарен','На башне сняли табличку «Последний маяк». Теперь что напишем?','relief','npc-taren'),
+  line('hero','«Следующий маяк — в трёх днях пути».','relief'),
+ ],
+};
+const legacy={
+ intro:'Рой замкнул кольцо вокруг источника. Пройду к матриарху и освобожу путь.',
+ before:'Кольцо смыкается. Буду держаться подальше от края.',
+ after:'Кольцо разрушено. Можно возвращаться к маяку.',
+};
+const titles={garden:'Пять пустых крюков',quarry:'Чужая версия',castle:'Приём не окончен',crater:'Белый караван'};
+
+export function worldScene(map,phase='intro',north){
+ const id=Object.hasOwn(worlds,map)?map:'garden';
+ const world=worlds[id],boss=BOSS_VARIANTS[world.boss];
+ const second=id==='crater'&&north!==null;
+ const ending=north?.lit===LAMP_COUNT?'line':'path';
+ let title=phase==='intro'?titles[id]:phase==='after'?'Дорога продолжается':boss.name;
+ let lines=world[phase==='before'?'before':phase==='after'?'after':'intro'];
+ if(id==='crater'&&!second){
+  if(phase==='intro')title='Замкнутое гнездо';
+  lines=[line('hero',legacy[phase]||legacy.intro)];
+ }else if(second&&phase==='after'){
+  title=ending==='line'?'Следующий маяк':'Первое имя';
+  lines=[...lines,...crossings[ending]];
+ }else if(second&&phase==='before'){
+  const cue=ending==='line'?'Три белых огня уже горят. Одолей Матриарха и забери сундук.':
+   'Пропущенные огни можно зажечь и после боя. Сначала подойди к фонарям, потом забери сундук.';
+  lines=[...lines,line('Тарен',cue,'resolve','npc-taren')];
+ }
+ return {id:`${phase}:${id}`,map:id,bossName:boss.name,world:MAPS[id].name,title,
+  chapter:second?'Глава II · Немая полоса':id==='crater'?'Кратер роя':'Глава I · Пропавшая экспедиция',
+  portrait:boss.sprite,silhouette:phase==='intro',accent:world.accent,lines};
 }
-export function bossScene(enemy,map){
- if(enemy.kind==='arena-boss')return {...worldScene(map,'before'),id:`boss:${enemy.id}`};
+
+const caravanGuards=[
+ [line('hero','На мешках написано «Линзы». Но внутри детские ботинки. На каждом висит бирка с адресом.','shock'),
+  line('Эсса','Я сверила адреса. Все дома на Тихом берегу. Проверю оборотные листы.','resolve','npc-essa')],
+ [line('Эсса','Под распиской отпечаток ладони. Я знаю эту руку. В карьере Лея шила ей варежку на четыре пальца.','shock','npc-essa'),
+  line('hero','Так вот для чего были списки. За каждым именем возвращались.','relief')],
+ [line('Тарен','Первую девочку, что вывезла Вера, я нашёл у вокзала. Она ждёт у ворот.','relief','npc-taren'),
+  line('hero','Скажи, чтобы далеко не уходила. Уже видно полозья последних саней.','resolve')],
+];
+
+export function bossScene(enemy,map,north){
+ if(enemy.kind==='arena-boss')return {...worldScene(map,'before',north),id:`boss:${enemy.id}`};
  const name=BOSS_VARIANTS[enemy.bossType]?.name||BOSSES[enemy.guardianStage]?.name||'Страж';
  const portrait=BOSS_VARIANTS[enemy.bossType]?.sprite||BOSSES[enemy.guardianStage]?.sprite||'boss-briar';
- const lines=map==='quarry'?[line(name,enemy.bossType==='resonator'?'Несогласованный сигнал. Заглушить источник.':'Пропуск отсутствует. Вернуть нарушителя к рабочей линии.'),line('hero','Следы экспедиции ведут дальше. Я пройду.')]
+ const lines=map==='crater'?(north===null?[line('hero','Стражи разлома рядом. Пробьюсь к центру.')]:caravanGuards[enemy.guardianStage-1]||caravanGuards[0])
+  :map==='quarry'?[line(name,enemy.bossType==='resonator'?'Несогласованный сигнал. Заглушить источник.':'Пропуск отсутствует. Вернуть нарушителя к рабочей линии.'),line('hero','Следы экспедиции ведут дальше. Я пройду.')]
   :map==='castle'?[line(name,enemy.bossType==='conductor'?'Приём ещё не окончен. Останьтесь на своих местах.':'Вход только по королевскому разрешению.'),line('hero','Открой служебный проход. Здесь остались люди.')]
   :[line('hero',enemy.guardianStage===1?'Свежие следы у распределителя. Отряд шёл здесь.':enemy.guardianStage===2?'На ветке оставили перевязку Савела. Значит, я на верном пути.':'Старый садовый пост охраняет служебную дорогу. За ней могут быть выжившие.')];
- return {id:`boss:${enemy.id}`,map,world:MAPS[map].name,title:name,bossName:name,portrait,silhouette:false,accent:worlds[map]?.accent||'#99bd89',lines};
+ return {id:`boss:${enemy.id}`,map,world:MAPS[map].name,title:name,bossName:name,portrait,silhouette:false,accent:worlds[map]?.accent||'#99bd89',chapter:worldScene(map,'intro',north).chapter,lines};
 }

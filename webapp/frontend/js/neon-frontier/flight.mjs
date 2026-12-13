@@ -1,4 +1,4 @@
-import { DEFAULT_BUILD } from "./economy.mjs?v=2";
+import { DEFAULT_BUILD } from "./economy.mjs?v=3";
 import { cannonProfile } from "./guns.mjs?v=1";
 
 export const WIDTH = 256;
@@ -6,16 +6,22 @@ export const HEIGHT = 432;
 export const HULL = DEFAULT_BUILD.hull;
 
 export const SECTORS = [
-  { name: "Пояс обломков", boss: "Страж пояса", hp: 300, waves: [
+  { name: "Пояс обломков", boss: "Страж пояса", hp: 300, bounty: 2200, podX: 65, waves: [
     [0.8, "scout", 5, 128, 38], [3.8, "scout", 4, 85, 30],
     [6.7, "wing", 3, 156, 60], [10, "scout", 5, 142, 34],
     [13.1, "wing", 4, 122, 51], [16.5, "lancer", 3, 128, 67],
   ] },
-  { name: "Красная орбита", boss: "Коронный дредноут", hp: 365, waves: [
+  { name: "Красная орбита", boss: "Коронный дредноут", hp: 365, bounty: 3800, podX: 192, waves: [
     [0.8, "wing", 4, 128, 55], [3.8, "lancer", 3, 100, 49],
     [6.7, "scout", 6, 128, 33], [9.3, "wing", 4, 135, 49],
     [12.2, "lancer", 4, 128, 54], [15.6, "wing", 5, 128, 43],
     [18.4, "lancer", 3, 136, 68],
+  ] },
+  { name: "Тихий створ", boss: "Смотритель", hp: 480, bounty: 5000, podX: 104, waves: [
+    [.8, "scout", 6, 128, 38], [2.4, "wing", 3, 92, 54],
+    [5.1, "lancer", 3, 162, 62], [8, "wing", 4, 128, 57],
+    [10.5, "scout", 6, 128, 37], [13.3, "lancer", 4, 128, 54],
+    [16.4, "wing", 5, 128, 45], [19, "lancer", 3, 128, 74],
   ] },
 ];
 
@@ -33,6 +39,7 @@ export function newFlight(build = DEFAULT_BUILD) {
     build: { ...build, parts: { ...build.parts } },
     gun: cannonProfile(build.parts?.cannon).id, beam: null,
     phase: "waves", sector: 0, elapsed: 0, clock: 0, wave: 0, score: 0,
+    pod: null, rescued: 0, rescueFlash: 0, escorts: 0,
     kills: 0, weapon: 1, boss: null, enemies: [], bolts: [], threats: [], bursts: [],
     player: { x: WIDTH / 2, y: HEIGHT - 57, hull: build.hull, cooldown: 0, guard: 0, bank: 0 },
   };
@@ -72,6 +79,23 @@ function bossAttack(run, boss) {
       }
     }
     return fierce ? .74 : 1.05;
+  }
+
+  if (run.sector === 2) {
+    // The safe lane is locked during the tell, never retargeted mid-volley.
+    if (boss.gap !== null) {
+      for (let x = 8; x < WIDTH; x += 16) {
+        if (Math.abs(x - boss.gap) <= (fierce ? 23 : 30)) continue;
+        run.threats.push({ x, y: boss.y + 20, vx: 0, vy: fierce ? 164 : 136, kind: "amber" });
+      }
+      boss.gap = null;
+      return fierce ? 1.16 : 1.37;
+    }
+    for (const side of [-1, 1]) {
+      fan(run, boss.x + side * 33, boss.y + 13, aim + side * .24,
+        fierce ? 6 : 4, .155, 110, "rose");
+    }
+    return fierce ? 1.3 : 1.6;
   }
 
   if (boss.volley % 3 === 2) {
@@ -140,8 +164,32 @@ function firePilot(run, dt) {
   }
 }
 
+function updateRescue(run, dt) {
+  // Crossing the threshold rather than polling for an empty slot prevents respawns.
+  if (run.clock >= 4.5 && run.clock - dt < 4.5) {
+    run.pod = { x: SECTORS[run.sector].podX, y: -12 };
+  }
+  const pod = run.pod;
+  if (!pod) return;
+  pod.y += 49 * dt;
+  const p = run.player;
+  if ((pod.x - p.x) ** 2 + (pod.y - p.y) ** 2 < 21 ** 2) {
+    run.pod = null;
+    run.rescued++;
+    run.score += 400;
+    run.rescueFlash = 1.25;
+    p.hull = Math.min(run.build.hull, p.hull + 1);
+    p.guard = Math.max(p.guard, 1);
+    run.threats = run.threats.filter(s => (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > 78 ** 2);
+    run.bursts.push({ x: p.x, y: p.y, age: 0, size: 78, kind: "rescue" });
+  } else if (pod.y > HEIGHT + 14) {
+    run.pod = null;
+  }
+}
+
 function updateWaves(run, dt) {
   const sector = SECTORS[run.sector];
+  updateRescue(run, dt);
   while (run.wave < sector.waves.length && run.clock >= sector.waves[run.wave][0]) {
     deploy(run, sector.waves[run.wave++]);
   }
@@ -162,9 +210,11 @@ function updateWaves(run, dt) {
   const lastWave = sector.waves.at(-1)[0];
   if (run.clock < lastWave + 4 || (run.enemies.length && run.clock < lastWave + 7)) return;
   run.phase = "boss";
+  run.pod = null;
+  if (run.sector === 2) run.escorts = run.rescued;
   run.enemies = [];
   run.threats = [];
-  run.boss = { x: WIDTH / 2, y: -35, age: 0, delay: 1.9, volley: 0,
+  run.boss = { x: WIDTH / 2, y: -35, age: 0, delay: 1.9, volley: 0, gap: null,
     hp: sector.hp, maxHp: sector.hp, radius: 45, hit: 0 };
 }
 
@@ -176,6 +226,9 @@ function updateBoss(run, dt) {
     (run.sector ? 52 : 39);
   boss.hit = Math.max(0, boss.hit - dt);
   boss.delay -= dt;
+  if (run.sector === 2 && boss.volley % 2 === 0 && boss.delay <= .95 && boss.gap === null) {
+    boss.gap = [64, 192, 128][(boss.volley / 2) % 3];
+  }
   if (boss.delay > 0) return;
   boss.delay = bossAttack(run, boss);
   boss.volley++;
@@ -186,7 +239,7 @@ function strike(run, e, damage = run.build.damage) {
   e.hit = .08;
   if (e.hp === 0) {
     run.bursts.push({ x: e.x, y: e.y, age: 0, size: e.radius, kind: "enemy" });
-    run.score += e.score || (run.sector === 0 ? 2200 : 3800);
+    run.score += e.score ?? SECTORS[run.sector].bounty;
     if (e.kind) {
       run.kills++;
       run.weapon = run.kills >= 15 ? 3 : run.kills >= 6 ? 2 : 1;
@@ -245,6 +298,12 @@ function moveShots(run, dt) {
 
 function damagePilot(run) {
   const p = run.player;
+  if (run.escorts) {
+    run.escorts--;
+    p.guard = 1.65;
+    run.bursts.push({ x: p.x, y: p.y, age: 0, size: 78, kind: "rescue" });
+    return;
+  }
   p.hull--;
   p.guard = run.build.guard;
   run.bursts.push({ x: p.x, y: p.y, age: 0, size: 15, kind: "pilot" });
@@ -255,6 +314,7 @@ export function stepFlight(run, input, dt) {
   if (run.phase === "lost" || run.phase === "won") return;
   run.elapsed += dt;
   run.clock += dt;
+  run.rescueFlash = Math.max(0, run.rescueFlash - dt);
   for (const burst of run.bursts) burst.age += dt;
   run.bursts = run.bursts.filter(burst => burst.age < .55);
   movePilot(run, input, dt);

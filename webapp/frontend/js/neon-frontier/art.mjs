@@ -1,5 +1,5 @@
-import { WIDTH, HEIGHT } from "./flight.mjs?v=5";
-import { SHIP_SPRITES, shipLayout } from "./ships.mjs?v=3";
+import { WIDTH, HEIGHT } from "./flight.mjs?v=6";
+import { SHIP_SPRITES, shipLayout } from "./ships.mjs?v=4";
 import { BEAM, PLASMA } from "./guns.mjs?v=1";
 
 export const RENDER_SCALE = 2;
@@ -39,6 +39,7 @@ const LANCER = [
 const HOSTILE_COLORS = [
   { r: "#722e53", o: "#d85c81", w: "#ffd0bc" },
   { r: "#7b414d", o: "#e5865e", w: "#ffe1aa" },
+  { r: "#56265f", o: "#d673e9", w: "#ffe4fa" },
 ];
 const HULL_COLORS = [
   { dark: "#2b2347", mid: "#554570", light: "#9279a4", panel: "#68578d", hot: "#ff709f", core: "#ffe4cf" },
@@ -67,7 +68,73 @@ function mirrored(ctx, color, x, y, offset, width, height) {
   box(ctx, color, x + offset, y, width, height);
 }
 
-function commander(ctx, boss, sector) {
+// The last gate has no wings: twin pylons surround a rotating, hollow iris.
+function gatekeeper(ctx, boss, reduced) {
+  const { x, y } = boss;
+  const fierce = boss.hp <= boss.maxHp / 2;
+  const rim = !reduced && boss.hit > 0 ? "#fff2e1" : "#bda5ff";
+  const core = boss.gap !== null ? "#ffc970" : fierce ? "#ff7dba" : "#ce82ff";
+  for (const side of [-1, 1]) {
+    const pivot = x + side * 33;
+    box(ctx, "#231b42", pivot - 12, y - 16, 24, 33);
+    box(ctx, "#54418d", pivot - 10, y - 18, 20, 33);
+    box(ctx, "#34275f", pivot - 7, y - 24, 14, 46);
+    box(ctx, rim, pivot - 6, y - 24, 12, 3);
+    box(ctx, "#7760a6", pivot - 4, y - 19, 8, 39);
+    box(ctx, "#24153e", pivot - 2, y - 16, 4, 33);
+    box(ctx, core, pivot - 1, y - 14, 2, 27);
+    for (let i = 0; i < 4; i++) {
+      box(ctx, rim, pivot + side * 10 - 2, y - 10 + i * 6, 4, 3);
+    }
+    box(ctx, core, pivot - 3, y + 18, 6, 5);
+  }
+  box(ctx, "#382759", x - 29, y - 8, 58, 16);
+  box(ctx, rim, x - 29, y - 6, 58, 2);
+  box(ctx, core, x - 29, y + 3, 58, 2);
+  for (let row = -23; row <= 23; row++) {
+    const len = Math.round(Math.sqrt(23 ** 2 - row ** 2));
+    box(ctx, "#19122e", x - len, y + row, 2 * len + 1, 1);
+  }
+  const rotation = reduced ? 0 : boss.age * (fierce ? 1.5 : .6);
+  for (let i = 0; i < 72; i++) {
+    const angle = i * Math.PI / 36 + rotation;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    if (i % 12 < 10) box(ctx, i % 12 < 7 ? rim : "#6f5497", x + dx * 20 - 1, y + dy * 20 - 1, 3, 3);
+    if (i % 18 < 15) box(ctx, core, x + dx * 14, y - dy * 14, 2, 2);
+  }
+  for (let j = -6; j <= 6; j++) {
+    box(ctx, core, x + j, y - 7 + Math.abs(j), 1, 15 - Math.abs(j) * 2);
+  }
+  box(ctx, "#fff4e7", x - 1, y - 4, 3, 9);
+  if (boss.gap === null) return;
+  // Dashed guide rails show where the break in the next wave will pass.
+  const half = fierce ? 16 : 30;
+  ctx.save();
+  ctx.globalAlpha = .15;
+  box(ctx, "#62cdb3", boss.gap - half, y + 26, half * 2, HEIGHT);
+  ctx.globalAlpha = .75;
+  for (let py = y + 30; py < HEIGHT; py += 11) {
+    mirrored(ctx, "#8de9d6", boss.gap, py, half, 1, 5);
+  }
+  ctx.restore();
+}
+
+function podSprite(ctx, pod, t) {
+  const { x, y } = pod;
+  const glow = Math.round(14 + Math.sin(t * 5) * 2);
+  mirrored(ctx, "#89ffd9", x, y - glow, glow - 4, 5, 1);
+  mirrored(ctx, "#89ffd9", x, y + glow, glow - 4, 5, 1);
+  for (const bound of [y - glow, y + glow - 4]) mirrored(ctx, "#89ffd9", x, bound, glow, 1, 5);
+  box(ctx, "#0b393c", x - 8, y - 9, 17, 18);
+  box(ctx, "#6aeeaf", x - 6, y - 10, 13, 20);
+  box(ctx, "#174b48", x - 5, y - 7, 11, 14);
+  box(ctx, "#d5fff1", x - 1, y - 4, 3, 9);
+  box(ctx, "#d5fff1", x - 4, y - 1, 9, 3);
+  mirrored(ctx, "#7dcfb2", x, y - 3, 8, 2, 6);
+}
+
+function commander(ctx, boss, sector, reduced) {
+  if (sector === 2) return gatekeeper(ctx, boss, reduced);
   const { x, y } = boss;
   const c = HULL_COLORS[sector];
   const charging = boss.delay < .22 && boss.age > 1.2;
@@ -120,12 +187,36 @@ function backdrop(sector) {
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
   const ctx = canvas.getContext("2d");
+  if (sector === 2) {
+    // Aurora over the arc of a dark moon, lit from behind.
+    for (let px = 0; px < WIDTH; px++) {
+      const horizon = 251 - Math.sqrt(238 * 238 - (px - 80) ** 2) + 165;
+      const curtain = 31 + 21 * Math.sin(px * .027) + 8 * Math.cos(px * .083);
+      const veil = 12 + Math.sin(px * .57) * 6 + Math.sin(px * .15) * 8;
+      box(ctx, "#191632", px, horizon - curtain - veil - 32, 1, HEIGHT);
+      box(ctx, "#18273f", px, horizon - curtain - veil, 1, HEIGHT);
+      box(ctx, "#1c3e55", px, horizon - curtain * .45 - veil / 2, 1, HEIGHT);
+      box(ctx, "#255e68", px, horizon - 5, 1, 8);
+      box(ctx, "#498884", px, horizon, 1, 2);
+      box(ctx, "#13142a", px, horizon + 2, 1, HEIGHT);
+      if (px % 4 === 0) box(ctx, "#232339", px, horizon + 8 + Math.sin(.14 * px) * 4, 3, 1);
+    }
+    for (let i = 0; i < 42; i++) {
+      const x = i * 6;
+      box(ctx, "#322348", x, 259 - x * .26, 6, 2);
+      if (i % 5 === 0) {
+        box(ctx, "#473159", x - 1, 255 - x * .26, 8, 10);
+        box(ctx, "#7a537b", x, 256 - x * .26, 4, 1);
+      }
+    }
+    return canvas;
+  }
   const x = sector ? 48 : 188;
   const y = sector ? 244 : 143;
   const radius = sector ? 61 : 55;
   const colors = sector
     ? ["#141326", "#241629", "#321b31", "#48243a", "#583047", "#714252"]
-    : ["#0e192b", "#14253b", "#19324a", "#22415b", "#2d536c", "#426882"];
+    : ["#0e192b", "#14253b", "#19324a", "#1e3752", "#284762", "#34556e"];
   const ringColors = sector ? ["#332038", "#49293e", "#2f2032"] : ["#22344a", "#344f62", "#1c3146"];
   ring(ctx, x, y, radius, false, ringColors);
   for (let py = -radius; py < radius; py++) {
@@ -161,7 +252,7 @@ function plasmaBurst(ctx, burst, reduced) {
   const radius = burst.size * (reduced ? 1 : Math.min(1, .25 + burst.age * 8));
   ctx.save();
   ctx.globalAlpha = (1 - burst.age / .28) * .75;
-  ctx.strokeStyle = PLASMA.edge;
+  ctx.strokeStyle = burst.kind === "rescue" ? "#8bffc6" : PLASMA.edge;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   for (let i = 0; i <= 8; i++) {
@@ -178,7 +269,7 @@ function plasmaBurst(ctx, burst, reduced) {
 
 function effects(ctx, run, reduced) {
   for (const burst of run.bursts) {
-    if (burst.kind === "plasma") {
+    if (burst.kind === "plasma" || burst.kind === "rescue") {
       plasmaBurst(ctx, burst, reduced);
       continue;
     }
@@ -230,7 +321,7 @@ function drawBeam(ctx, beam) {
 
 export function createPainter(ctx) {
   const field = stars();
-  const plates = [backdrop(0), backdrop(1)];
+  const plates = [backdrop(0), backdrop(1), backdrop(2)];
   ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
   ctx.imageSmoothingEnabled = false;
   const tile = document.createElement("canvas");
@@ -255,9 +346,10 @@ export function createPainter(ctx) {
         const rows = enemy.kind === "scout" ? SCOUT : enemy.kind === "wing" ? WING : LANCER;
         sprite(ctx, rows, HOSTILE_COLORS[sector], enemy.x, enemy.y, 2, !reduced && enemy.hit > 0);
       }
-      if (run.boss) commander(ctx, run.boss, sector);
+      if (run.boss) commander(ctx, run.boss, sector, reduced);
       if (run.beam) drawBeam(ctx, run.beam);
       effects(ctx, run, reduced);
+      if (run.pod) podSprite(ctx, run.pod, reduced ? 0 : time);
     }
     const p = run?.player ?? { x: WIDTH / 2, y: HEIGHT - 57, bank: 0, guard: 0, hull: 3 };
     if (p.hull) {
@@ -283,6 +375,11 @@ export function createPainter(ctx) {
       if (p.guard > 0) {
         ctx.strokeStyle = "#66d6df";
         ctx.strokeRect(Math.round(p.x) - 22.5, Math.round(p.y) - 17.5, 45, 37);
+      }
+      for (let i = 0; i < (run?.escorts ?? 0); i++) {
+        const x = p.x + (i - (run.escorts - 1) / 2) * 8;
+        box(ctx, "#76eab0", x - 2, p.y - 22, 5, 3);
+        box(ctx, "#dcfff4", x - 1, p.y - 23, 3, 1);
       }
       box(ctx, "#fff5c3", p.x - 1, p.y - 1, 3, 3);
     }

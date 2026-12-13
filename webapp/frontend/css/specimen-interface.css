@@ -46,3 +46,33 @@
 @media(max-width:800px){.sp-panel{width:76vw;max-height:78%;padding:24px}.sp-exit{top:calc(16px + var(--safe-top));left:20px}.sp-shell[data-mode=help] .sp-panel{max-width:560px}}
 @media(max-width:520px){.sp-panel-wrap{padding:0}.sp-panel{width:88vw;max-width:88vw;padding:24px 20px;max-height:78%}.sp-shell[data-mode=menu] .sp-panel{width:260px;max-width:calc(100% - 64px);padding:0}.sp-shell[data-mode=menu] .sp-panel h1{font-size:46px;margin-bottom:28px}.sp-panel h1,.sp-shell[data-mode=help] .sp-panel h1{font-size:24px}.sp-window-close{top:12px;right:12px}.sp-help{font-size:13px}.sp-shell[data-mode=menu] .sp-actions button{height:50px;font-size:17px}}
 @media(max-height:520px){.sp-shell[data-mode=menu] .sp-panel{width:240px}.sp-shell[data-mode=menu] .sp-panel h1{font-size:34px;margin-bottom:16px}.sp-shell[data-mode=menu] .sp-actions{gap:8px}.sp-shell[data-mode=menu] .sp-actions button{height:44px;min-height:44px;font-size:15px;padding:10px}.sp-menu-meta{margin-top:12px}.sp-panel{max-height:88%;padding:20px 24px}.sp-text-button{margin-top:0}.sp-shell[data-mode=settings] .sp-settings{display:flex;gap:12px}.sp-shell[data-mode=settings] .sp-settings button{flex:1}.sp-theme-options{margin-block:12px}}
+
+/* The marsh epilogue shares the panel keyboard/focus contract, not the HUD. */
+.sp-echo[data-calling=true]{background:#86f1cb;color:#102421;border-color:#c3ffe8}
+.sp-echo[data-calling=true] kbd{color:inherit}
+.sp-shell[data-mode=won] .sp-panel-wrap{background:#070c12ba;padding:14px}
+.sp-shell[data-mode=won] .sp-panel{width:min(496px,100%);max-width:100%;max-height:100%;padding:0;background:#101b22;border:1px solid #3c5156;color:#edf4ee;touch-action:pan-y}
+.sp-shell[data-mode=won] .sp-panel:focus-visible{outline:none}
+.sp-estuary{display:block;width:100%;height:auto;image-rendering:pixelated}
+.sp-ending-copy{padding:24px}
+.sp-ending-location{color:#92cfb5;font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
+.sp-ending-copy h1{font-size:30px;margin:0 0 12px;color:#fff4db}
+.sp-ending-copy .sp-intro{font-size:15px;line-height:1.55;color:#d4dfdc;margin:0 0 16px}
+.sp-ending-copy .sp-edition{color:#a7b9ba;line-height:1.5;margin:0 0 20px}
+.sp-ending-copy .sp-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sp-ending-copy .sp-actions button{min-height:46px!important;text-align:center;padding:9px 10px;font-size:14px;border:1px solid #52656a;color:#def0ea;background:#192a32}
+.sp-ending-copy .sp-actions .sp-primary{color:#112521;background:#99e8cb;border-color:#99e8cb}
+.sp-ending-copy .sp-actions button:hover{border-color:#e9ffef;filter:brightness(1.09)}
+@media(max-width:520px){
+  .sp-ending-copy{padding:20px 16px}
+  .sp-ending-copy .sp-actions{grid-template-columns:1fr}
+}
+@media(max-height:520px) and (orientation:landscape){
+  .sp-shell[data-mode=won] .sp-panel{width:min(700px,100%);display:grid;grid-template-columns:34% 1fr}
+  .sp-estuary{height:100%;object-fit:cover;object-position:58% center}
+  .sp-ending-copy{padding:16px}
+  .sp-ending-copy h1{font-size:24px;margin-bottom:8px}
+  .sp-ending-copy .sp-intro{font-size:14px;line-height:1.45;margin-bottom:10px}
+  .sp-ending-copy .sp-edition{margin-bottom:14px}
+  .sp-ending-copy .sp-actions{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr))}
+}

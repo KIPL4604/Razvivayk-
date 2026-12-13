@@ -4,12 +4,13 @@ import {Renderer} from './renderer.mjs';
 import {LumenAudio} from './audio.mjs?v=texture-sound-1';
 import {loadArt,warmWorldArt} from './assets.mjs';
 import {worldLoadProgress} from './load-progress.mjs';
-import {StoryOverlay} from './story-overlay.mjs?v=last-beacon-1';
+import {StoryOverlay} from './story-overlay.mjs?v=northern-line-1';
+import {LAMP_COUNT,lineGoal,linePrompt} from './northern-line.mjs';
 import {worldScene,bossScene} from './story.mjs';
 import {weaponIcon,prefetchWeaponChoices} from './weapon-icons.mjs';
 import {WORLD_FINALS} from './arena.mjs';
-import {menuViewport} from './menu-entry.mjs?v=last-beacon-1';
-import {renderMenu,MENU_PAGES,MUSIC_WORLDS} from './menu.mjs?v=last-beacon-1';
+import {menuViewport} from './menu-entry.mjs?v=northern-line-1';
+import {renderMenu,MENU_PAGES,MUSIC_WORLDS} from './menu.mjs?v=northern-line-1';
 import {buyTraining} from './training.mjs';
 import {WEAPONS,upgradeSummary} from './presentation.mjs';
 import {waveAt} from './progression.mjs';
@@ -144,7 +145,7 @@ export function createGame(context) {
     const enemy=state.enemies.find(enemy=>enemy.hp>0&&['guardian','arena-boss'].includes(enemy.kind)&&!sceneSeen('boss:'+enemy.id));
     if(!enemy)return false;
     prefetchGardenBosses();
-    const runId=state.runId,scene=bossScene(enemy,state.map);paused=true;clearInput();audio.stop();save();
+    const runId=state.runId,scene=bossScene(enemy,state.map,state.north??null);paused=true;clearInput();audio.stop();save();
     story.play(scene,{hero:CHARACTERS[state.character].name,heroId:state.character}).then(done=>{
       if(screen!=='lumen-game'||state?.runId!==runId)return;
       if(done){markScene(scene.id);if(document.hidden||appInactive||!document.hasFocus()){showPause();return;}paused=false;unlockAudio();runLoop();}
@@ -167,7 +168,7 @@ export function createGame(context) {
     stopMenuMusic();
     const r=record();
     if(!selectionLoaded){character=r.selection.character;map=r.selection.map;selectionLoaded=true;}
-    if(map==='crater')map=mapAvailable(r.meta,'castle')?'castle':'quarry';
+    if(!mapAvailable(r.meta,map))map=r.selection.map;
     const scroll=preserveScroll?$('#lumenMenuContent')?.scrollTop||0:0;
     if(screen!=='lumen')navigate('lumen');
     screen='lumen';paused=true;menuPage=page;stopRenderer();preview?.destroy();preview=null;
@@ -213,7 +214,7 @@ export function createGame(context) {
     const world=restored?.map||map,selected=restored?.character||character,ticket=++sceneTicket;
     const garden=world==='garden',late=Boolean(restored&&(restored.time>=120||restored.arena||restored.enemies.some(enemy=>['guardian','arena-boss'].includes(enemy.kind))));
     waitingForStart=true;clearInput();preview?.destroy();preview=null;
-    const scene=worldScene(world),progress=worldLoadProgress();
+    const scene=worldScene(world,'intro',restored?restored.north??null:undefined),progress=worldLoadProgress();
     const read=()=>progress.read(navigator.onLine!==false);
     let attempt=0;
     story.wait(cancelLaunch);
@@ -269,7 +270,7 @@ export function createGame(context) {
     const hp=$('#lumenHealthMeter');hp.setAttribute('aria-valuemax',p.maxHp);hp.setAttribute('aria-valuenow',Math.ceil(Math.max(0,p.hp)));hp.firstElementChild.style.width=`${Math.max(0,p.hp/p.maxHp)*100}%`;
     const capped=state.level>=MAPS[state.map].goal,guidance=Boolean(castleGuidance(state));
     const gardenHunt=state.map==='garden'&&capped&&!state.arena;
-    $('#lumenTimer').textContent=clock(state.time);$('#lumenGoal').textContent=state.map==='castle'?(state.arena?'Финальный зал':'Красная галерея'):MAPS[state.map].name;$('#lumenLevel').textContent=`Уровень ${state.level} / ${MAPS[state.map].goal}`;
+    $('#lumenTimer').textContent=clock(state.time);$('#lumenGoal').textContent=state.north?lineGoal(state.north):state.map==='castle'?(state.arena?'Финальный зал':'Красная галерея'):MAPS[state.map].name;$('#lumenLevel').textContent=`Уровень ${state.level} / ${MAPS[state.map].goal}`;
     $('#lumenXpLabel').textContent=gardenHunt?`СТРАЖИ ${state.bossesDefeated} / 3`:capped?'МАКСИМАЛЬНЫЙ УРОВЕНЬ':`${state.xp} / ${state.xpNext}`;
     const xp=$('#lumenXpMeter');xp.setAttribute('aria-valuemax',state.xpNext);xp.setAttribute('aria-valuenow',capped?state.xpNext:state.xp);xp.firstElementChild.style.width=`${capped?100:Math.min(100,state.xp/state.xpNext*100)}%`;
     if(guidance&&gameMount.dataset.guidance!=='true')$('#lumenAnnouncement').textContent='Достигнут 45-й уровень. Следуй за золотой стрелкой к залу Полого монарха.';
@@ -297,7 +298,8 @@ export function createGame(context) {
     const trapped=touchingEnemies(state).length>=3;
     const fightHint=arena?.kind==='garden'?'СТОЛБЫ ЗАДЕРЖИВАЮТ СНАРЯДЫ':arena?.cover?'УКРЫТИЯ ЗАДЕРЖИВАЮТ СНАРЯДЫ':'СЛЕДИ ЗА ПРЕДУПРЕЖДЕНИЯМИ И ПРОСВЕТАМИ';
     const arenaText=arena?(arena.phase==='forming'?'ПРИГОТОВЬСЯ К ФИНАЛЬНОМУ БОЮ':arena.phase==='fighting'?fightHint:arena.phase==='reward'?'СТРАЖ ПОВЕРЖЕН · ОТКРОЙ СОКРОВИЩНИЦУ':arena.phase==='celebrating'?`+${WORLD_FINALS[state.map].reward} МОНЕТ · ПУТЬ ОТКРЫТ`:''):(guidance?'УРОВЕНЬ 45 · СЛЕДУЙ ЗА ЗОЛОТОЙ СТРЕЛКОЙ':gardenHunt?'ОДОЛЕЙ СТРАЖЕЙ · ОТКРОЙ ПОЛЯНУ':'');
-    const text=arenaText||(trapped?'ТЕБЯ ЗАЖАЛИ · ПРОБЕЙ ПРОХОД':wave?bossName.toUpperCase():state.chests.length?'СУНДУК НА ПОЛЕ · ПОДОЙДИ И ОТКРОЙ':state.time<8?'СОБИРАЙ ОСКОЛКИ СВЕТА':phase.kind==='harvest'?'СЛАБЫЙ РОЙ · СОБИРАЙ ОПЫТ':phase.kind==='pressure'&&phase.age<5?`НОВАЯ ВОЛНА · ЭТАП ${phase.stage}`:'');
+    const signalText=linePrompt(state);
+    const text=(arena&&signalText)||arenaText||(trapped?'ТЕБЯ ЗАЖАЛИ · ПРОБЕЙ ПРОХОД':wave?bossName.toUpperCase():state.chests.length?'СУНДУК НА ПОЛЕ · ПОДОЙДИ И ОТКРОЙ':signalText|| (state.time<8?'СОБИРАЙ ОСКОЛКИ СВЕТА':phase.kind==='harvest'?'СЛАБЫЙ РОЙ · СОБИРАЙ ОПЫТ':phase.kind==='pressure'&&phase.age<5?`НОВАЯ ВОЛНА · ЭТАП ${phase.stage}`:''));
     $('#lumenWave').dataset.phase=arena?'arena':trapped?'contact':wave?'guardian':phase.kind;
     if($('#lumenWave').textContent!==text)$('#lumenWave').textContent=text;
     $('#lumenMoveHint').hidden=Boolean(arena)||state.time>12||pointer!==null||keys.size>0;
@@ -393,11 +395,15 @@ export function createGame(context) {
     }
     if(!paused&&state.status==='playing'&&!bossDialogue()){
       const x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
-      const settings=getSaved().lumen.settings,{xp,kills,coinsEarned}=state;
+      const settings=getSaved().lumen.settings,{xp,kills,coinsEarned}=state,lit=state.north?.lit;
       audio.update(state.map,bossActive(),settings);
       const direction=pointer===null?{x,y}:input;state.moving=Math.hypot(direction.x,direction.y)>.01;step(state,direction,dt,renderer.captureTick);
       playRunSounds(settings,xp,kills);
-      if(state.coinsEarned>coinsEarned){save();updateHud();}
+      if(lit!==state.north?.lit){
+        if(settings.sound)audio.play('level');
+        $('#lumenAnnouncement').textContent='Зажжён белый фонарь. '+lineGoal(state.north);
+        save();updateHud();
+      }else if(state.coinsEarned>coinsEarned){save();updateHud();}
       if(state.status==='upgrade'){audio.stopMusic();save();showUpgrade();}
       if(['won','lost'].includes(state.status)){updateHud();showResult();}
       else if(state.status==='playing')bossDialogue();
@@ -439,12 +445,18 @@ export function createGame(context) {
     const ending='after:'+state.map;
     if(state.status==='won'&&!sceneSeen(ending)){
       const runId=state.runId;paused=true;clearInput();audio.stop();
-      story.play(worldScene(state.map,'after'),{hero:CHARACTERS[state.character].name,heroId:state.character}).then(()=>{
+      story.play(worldScene(state.map,'after',state.north??null),{hero:CHARACTERS[state.character].name,heroId:state.character}).then(()=>{
         if(screen!=='lumen-game'||state?.runId!==runId)return;markScene(ending);showResult();
       });return;
     }
     const won=state.status==='won',biome=MAPS[state.map],next=won&&biome.next;
-    showOverlay('result',`<span class="lumen-dialog-kicker">${won?'ЭКСПЕДИЦИЯ ЗАВЕРШЕНА':'СВЕТ НЕ ПОГАС НАВСЕГДА'}</span><div class="lumen-result-mark" aria-hidden="true">${pixelIcon(won?'stars':'light')}</div><h2 id="lumenDialogTitle">${won?`${biome.name} пройден`:'Новая ночь. Новый шанс.'}</h2><p>${won?next?`Уровень ${biome.goal} достигнут. Открыта следующая карта: ${MAPS[next].name}.`:state.endReason==='boss'?(state.map==='castle'?'Полый монарх повержен. Сокровищница замка открыта. Все три мира пройдены — попробуй другое сочетание оружия.':'Матриарх повержен, кольцо разрушено. Сокровищница открыта. Все три мира пройдены — попробуй другое сочетание оружия.'):`Уровень ${biome.goal} достигнут — можно вернуться с другим героем.`:'Сохрани монеты и попробуй новое сочетание оружия. Результат оружейного испытания тоже остаётся.'}</p><div class="lumen-result-stats"><span><b>${clock(state.time)}</b>время</span><span><b>${state.kills}</b>побеждено</span><span><b>${state.level}</b>уровень</span></div><p class="lumen-earned">${pixelIcon('coin')} +${state.coinsEarned} монет за забег <small>В кошельке: ${record().meta.coins}</small></p>${next?`<button class="lumen-launch" data-lumen-action="next" data-lumen-value="${next}" type="button">Следующая карта · ${MAPS[next].name} <span>→</span></button><button class="lumen-menu-button" data-lumen-action="start" type="button">Повторить эту карту</button>`:'<button class="lumen-launch" data-lumen-action="start" type="button">Новая экспедиция <span>→</span></button>'}<button class="lumen-menu-button" data-lumen-action="exit" type="button">Главное меню</button><small class="lumen-result-note">Прогресс сохранён на устройстве. XP кампаний не начисляется.</small>`);
+    const message=!won?'Сохрани монеты и попробуй новое сочетание оружия. Результат оружейного испытания тоже остаётся.'
+      :next==='crater'?'Пристань и Перевал спасены. С Рубежа пришло предупреждение о белом караване.'
+      :next?`Уровень ${biome.goal} достигнут. Открыта следующая карта: ${MAPS[next].name}.`
+      :!state.north?'Матриарх повержен. Сокровищница открыта.'
+      :state.north.lit===LAMP_COUNT?'Северная линия открыта. Между Пристанью и Рубежом снова виден свет.'
+      :`Караван дома. Фонари: ${state.north.lit}/${LAMP_COUNT}. Зажги все три до открытия сундука, чтобы связать два берега.`;
+    showOverlay('result',`<span class="lumen-dialog-kicker">${won?'ЭКСПЕДИЦИЯ ЗАВЕРШЕНА':'СВЕТ НЕ ПОГАС НАВСЕГДА'}</span><div class="lumen-result-mark" aria-hidden="true">${pixelIcon(won?'stars':'light')}</div><h2 id="lumenDialogTitle">${won?`${biome.name} пройден`:'Новая ночь. Новый шанс.'}</h2><p>${message}</p><div class="lumen-result-stats"><span><b>${clock(state.time)}</b>время</span><span><b>${state.kills}</b>побеждено</span><span><b>${state.level}</b>уровень</span></div><p class="lumen-earned">${pixelIcon('coin')} +${state.coinsEarned} монет за забег <small>В кошельке: ${record().meta.coins}</small></p>${next?`<button class="lumen-launch" data-lumen-action="next" data-lumen-value="${next}" type="button">${next==='crater'?'Глава II · Немая полоса':`Следующая карта · ${MAPS[next].name}`} <span>→</span></button><button class="lumen-menu-button" data-lumen-action="start" type="button">Повторить эту карту</button>`:'<button class="lumen-launch" data-lumen-action="start" type="button">Новая экспедиция <span>→</span></button>'}<button class="lumen-menu-button" data-lumen-action="exit" type="button">Главное меню</button><small class="lumen-result-note">Прогресс сохранён на устройстве. XP кампаний не начисляется.</small>`);
   }
   function pointerDown(e){
     if(paused||state?.status!=='playing'||pointer!==null||e.button>0)return;
@@ -471,6 +483,12 @@ export function createGame(context) {
       setup('characters',true);focusControl(`[data-lumen-action="character"][data-lumen-value="${value}"]`);return;
     }
     if(name==='map'&&mapAvailable(record().meta,value)){map=value;record().selection.map=value;persist();setup('play',true);focusControl(`[data-lumen-action="map"][data-lumen-value="${map}"]`);return;}
+    if(name==='ending'&&screen==='lumen'&&menuPage==='play'&&map==='crater'&&record().meta.endings.includes(value)){
+      // The archive never starts a run or banks a second reward.
+      const scene=worldScene(map,'after',{lit:value==='line'?LAMP_COUNT:0});
+      void story.play(scene,{hero:CHARACTERS[character].name,heroId:character});
+      return;
+    }
     if(name==='next'&&state?.status==='won'&&value===MAPS[state.map].next&&mapAvailable(record().meta,value)){map=value;record().selection.map=value;start();return;}
     if(name==='buy'){const r=record();if(buyCharacter(r.meta,value)){r.selection.character=value;persist();setup('characters',true);$('#lumenMenuHeading')?.focus({preventScroll:true});toast(`${CHARACTERS[value].name} готов к экспедиции`);}return;}
     if(name==='train'){const r=record();if(buyTraining(r.meta,value)){persist();setup('training',true);focusControl(`[data-lumen-action="train"][data-lumen-value="${value}"]`);toast('Ранг изучен. Подействует в новой экспедиции.');}return;}

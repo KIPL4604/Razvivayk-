@@ -1,6 +1,7 @@
 import {latestMenuSector} from './menu-background.mjs';
-import {createRun,step,serialize,restore,interaction,objective,currentRoom,ROOMS,FORMS,formFor} from './engine.mjs';
-import {createRenderer} from './renderer.mjs?v=9';
+import {createRun,step,serialize,restore,interaction,objective,canAnswer,currentRoom,ROOMS,FORMS,formFor} from './engine.mjs';
+import {createRenderer} from './renderer.mjs?v=10';
+import {drawEstuary} from './afterglow.mjs';
 import {SOUND_CUES} from './presentation.mjs';
 
 const icons={pause:'<path d="M8 5v14M16 5v14"/>',full:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',aim:'<circle cx="12" cy="12" r="6"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',burst:'<path d="m5 4 8 8-8 8m8-16 8 8-8 8"/>',sound:'<path d="M11 4 5 9H2v6h3l6 5Zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>'};
@@ -29,6 +30,7 @@ export async function createGame(context){
       const continuation=restore({...old,room:5,status:'won',visited:[...(Array.isArray(old.visited)?old.visited:[]),5],rooms});
       if(continuation){r.run=serialize(continuation);r.checkpoint=serialize(continuation);r.completed=false;r.version=5;context.persist();}
     }
+    if(!Array.isArray(r.endings))r.endings=r.completed===true?['solo']:[];
     r.version=5;r.settings={sound:r.settings?.sound===true};return r;
   }
   function save(checkpoint=false){if(!state||state.status!=='playing')return;const r=record();r.run=serialize(state);if(checkpoint)r.checkpoint=serialize(state);r.lastTouchedAt=Date.now();context.persist();lastSave=performance.now();}
@@ -48,19 +50,39 @@ export async function createGame(context){
   function sound(kind){if(!record().settings.sound)return;try{audio||=new AudioContext();if(audio.state!=='running')return;const [from,to,duration,volume]=SOUND_CUES[kind]||[94,46,.16,.045],o=audio.createOscillator(),g=audio.createGain(),now=audio.currentTime;o.type='triangle';o.frequency.setValueAtTime(from,now);o.frequency.exponentialRampToValueAtTime(to,now+duration*.8);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.0001,now+duration);o.connect(g);g.connect(audio.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start();o.stop(now+duration+.01);}catch{record().settings.sound=false;}}
   function title(name,kicker=''){return `<h1 id="spPanelTitle">${name.replaceAll('<br>',' ').replace(/<\/?em>/g,'')}</h1>`;}
   function settings(){return `<div class="sp-settings">${button('sound',icon('sound')+`Звук: ${record().settings.sound?'вкл':'выкл'}`)}${button('fullscreen',icon('full')+(document.fullscreenElement||context.telegram?.isFullscreen?'В оконный режим':'Во весь экран'))}</div>`;}
+  function endingCount(){
+    const known=record().endings;
+    return ['solo','pair'].filter(id=>known.includes(id)).length;
+  }
+  function showEnding(){
+    const paired=state.answered;
+    const minutes=Math.floor(state.time/60),seconds=String(Math.floor(state.time%60)).padStart(2,'0');
+    const epilogue=paired
+      ? 'Под мостками стукнуло дважды. Ты ответил. На другом берегу два маленьких сердца впервые забились вразнобой.'
+      : 'За последней вышкой вода стала тёплой. Ты плыл до рассвета. С того берега ещё долго доносился один и тот же стук.';
+    panel.innerHTML=`<canvas class="sp-estuary" width="240" height="88" aria-hidden="true"></canvas>
+      <div class="sp-ending-copy">
+        <p class="sp-ending-location">${ROOMS[state.room].title} · Побег завершён</p>
+        ${title(paired?'Два сердца':'Один на воле')}
+        <p class="sp-intro">${epilogue}</p>
+        <p class="sp-edition">Время ${minutes}:${seconds} · Поглощено: ${state.kills} · Финалы: ${endingCount()} из 2</p>
+        <div class="sp-actions">${button('replay-swamp','Повторить Топь','sp-primary')}${button('title','В меню игры','sp-secondary')}</div>
+      </div>`;
+    drawEstuary(panel.querySelector('.sp-estuary'),paired);
+  }
   function showPanel(direction=1){
     panelWrap.hidden=mode==='playing';panel.innerHTML='';shell.dataset.mode=mode;
     if(mode==='playing'){shell.dataset.front='false';canvas.focus({preventScroll:true});return;}
     if(mode==='menu'){
       const resumedRun=restore(record().run),resumable=!!resumedRun;
       const recoverable=!resumable&&!record().completed&&!!restore(record().checkpoint);
-      panel.innerHTML='<p class="sp-game-subtitle">Побег из лаборатории</p>'+title('Нулевой<br>образец')+`<div class="sp-actions">${button(resumable?'resume':recoverable?'retry':'start',resumable?'Продолжить':recoverable?'Восстановить':'Играть','sp-primary')}${button('settings','Настройки','sp-secondary')}${button('help','Управление','sp-secondary')}</div>${resumable||recoverable?button('new','Новый побег','sp-text-button'):''}<div class="sp-menu-meta">${resumable?'Побег сохранён · '+ROOMS[resumedRun.room].title:recoverable?'Контрольная точка доступна':'Первый прототип'}</div>`+button('exit','← К играм','sp-exit');
+      panel.innerHTML='<p class="sp-game-subtitle">Побег из лаборатории</p>'+title('Нулевой<br>образец')+`<div class="sp-actions">${button(resumable?'resume':recoverable?'retry':'start',resumable?'Продолжить':recoverable?'Восстановить':'Играть','sp-primary')}${button('settings','Настройки','sp-secondary')}${button('help','Управление','sp-secondary')}</div>${resumable||recoverable?button('new','Новый побег','sp-text-button'):''}<div class="sp-menu-meta">${resumable?'Побег сохранён · '+ROOMS[resumedRun.room].title:recoverable?'Контрольная точка доступна':endingCount()?'Открыто финалов: '+endingCount()+' из 2':'8 секторов · 2 финала'}</div>`+button('exit','← К играм','sp-exit');
     }else if(mode==='settings')panel.innerHTML=title('Настройки')+'<p class="sp-intro">Звук и экран лаборатории.</p>'+settings()+'<div class="sp-theme-options"><button type="button" data-ui-theme="dark">Тёмная тема</button><button type="button" data-ui-theme="light">Светлая тема</button></div>'+button('settings-back','Вернуться','sp-secondary');
     else if(mode==='paused')panel.innerHTML=title('Связь<br><em>приостановлена</em>')+`<p class="sp-intro">${ROOMS[state.room].title}<br>${objective(state)}</p><div class="sp-actions">${button('continue','Продолжить','sp-primary')}${button('help','Управление','sp-secondary')}${button('title','В меню игры','sp-secondary')}</div>`+settings();
     else if(mode==='dead')panel.innerHTML=title('Образец<br><em>потерян</em>')+'<p class="sp-intro">Охрана уничтожила активную биомассу.<br>Контрольная точка сохранилась.</p><div class="sp-actions">'+button('retry','Восстановить образец','sp-primary')+button('title','В меню игры','sp-secondary')+'</div>';
-    else if(mode==='won')panel.innerHTML=title('Контакт<br><em>оборван</em>','СЕКТОР 7 / ШЛЮЗ ОТКРЫТ')+`<p class="sp-intro">Образец покинул лабораторный сектор.<br>За шлюзом обнаружены другие источники тепла.</p><p class="sp-edition">ПРОТОТИП ПРОЙДЕН · ${Math.floor(state.time/60)}:${String(Math.floor(state.time%60)).padStart(2,'0')} · ПОГЛОЩЕНО ${state.kills}</p><div class="sp-actions">${button('start','Пройти ещё раз','sp-primary')}${button('title','В меню игры','sp-secondary')}</div>`;
+    else if(mode==='won')showEnding();
     else if(mode==='new')panel.innerHTML=title('Новый<br><em>побег</em>')+'<p class="sp-intro">Начать с изолятора? Текущий побег и контрольная точка будут заменены.</p><div class="sp-actions">'+button('start','Начать заново','sp-primary')+button('title','Вернуться','sp-secondary')+'</div>';
-    else if(mode==='help')panel.innerHTML=title('Почувствуй<br><em>каждый отросток</em>','УПРАВЛЕНИЕ ОБРАЗЦОМ')+`<dl class="sp-help"><div><dt>Двигайся</dt><dd>Левый джойстик или WASD / стрелки. Щупальца сами цепляются за стены, галереи и потолок и перехватываются при движении.</dd></div><div><dt>Хватай</dt><dd>Правым джойстиком направляй щупальце. Удерживай, чтобы притянуть и поглотить человека. Отпусти захваченный ящик — он полетит по прицелу, отскочит от стен и собьёт человека. На компьютере — удерживай левую кнопку мыши. Так же можно сорвать подвесную лампу.</dd></div><div><dt>Меняй массу</dt><dd>Подойди к резервуару и нажми «Оставить массу». Вернись к нему, чтобы забрать её.</dd></div><div><dt>Пробивай путь</dt><dd>Большая форма разрушает перегородку рывком: кнопка со стрелками или пробел.</dd></div><div><dt>Взаимодействуй</dt><dd>Рычаг и терминал: потяни захватом или нажми E. Зелёное живое ядро в стене сохраняет побег при сближении. R или кнопка эхолокации — кратко обнаружить пищу после открытия в секторе персонала. Escape — пауза.</dd></div></dl>`+button('help-back','Понятно','sp-primary');
+    else if(mode==='help')panel.innerHTML=title('Почувствуй<br><em>каждый отросток</em>','УПРАВЛЕНИЕ ОБРАЗЦОМ')+`<dl class="sp-help"><div><dt>Двигайся</dt><dd>Левый джойстик или WASD / стрелки. Щупальца сами цепляются за стены, галереи и потолок и перехватываются при движении.</dd></div><div><dt>Хватай</dt><dd>Правым джойстиком направляй щупальце. Удерживай, чтобы притянуть и поглотить человека. Отпусти захваченный ящик — он полетит по прицелу, отскочит от стен и собьёт человека. На компьютере — удерживай левую кнопку мыши. Так же можно сорвать подвесную лампу.</dd></div><div><dt>Меняй массу</dt><dd>Подойди к резервуару и нажми «Оставить массу». Вернись к нему, чтобы забрать её.</dd></div><div><dt>Пробивай путь</dt><dd>Большая форма разрушает перегородку рывком: кнопка со стрелками или пробел.</dd></div><div><dt>Взаимодействуй</dt><dd>Рычаг и терминал: потяни захватом или нажми E. Зелёное живое ядро в стене сохраняет побег при сближении. R или кнопка эхолокации — кратко обнаружить пищу после открытия в секторе персонала. В Топи на эхо может отозваться второе сердце. Escape — пауза.</dd></div></dl>`+button('help-back','Понятно','sp-primary');
     const front=mode==='menu'||((mode==='help'&&helpReturn==='menu')||(mode==='settings'&&settingsReturn==='menu'))||mode==='new';
     shell.dataset.front=String(front);
     if(front)menuStill();
@@ -81,6 +103,16 @@ export async function createGame(context){
   function updateRotation(){const rotate=$('.sp-rotate'),need=active&&mode==='playing'&&innerHeight>innerWidth&&!portraitAllowed;rotate.hidden=!need;if(need)resetInput();}
   function enter(){active=true;cancelAnimationFrame(raf);introPreview();state=restore(record().run);setMode('menu');renderer.resize();last=performance.now();raf=requestAnimationFrame(frame);}
   function start(){state=createRun();record().completed=false;lastCheckpoint=state.checkpointEvent;lastEvent=-1;save(true);setMode('playing');}
+  function replaySwamp(){
+    if(mode!=='won'||state?.status!=='won')return;
+    // Keep the player's mass and the world's consequences. Reopen only the final choice.
+    const [x,y]=ROOMS[state.room].spawn;
+    const replay=restore({...serialize(state),status:'playing',x,y,answered:false,echoCooldown:0});
+    if(!replay){context.toast('Не удалось восстановить Топь.');return;}
+    state=replay;record().completed=false;
+    lastCheckpoint=state.checkpointEvent;lastEvent=-1;
+    save(true);setMode('playing');
+  }
   async function fullscreen(){try{
     if(context.telegram?.isVersionAtLeast?.('8.0')&&context.telegram.requestFullscreen){fullscreenOwned=!context.telegram.isFullscreen;context.telegram.requestFullscreen();}
     else if(!document.fullscreenElement){await document.documentElement.requestFullscreen();fullscreenOwned=true;}
@@ -90,6 +122,7 @@ export async function createGame(context){
   function action(id){
     if(!active)return;
     if(id==='start')start();else if(id==='new')setMode('new');
+    else if(id==='replay-swamp')replaySwamp();
     else if(id==='resume'){state=restore(record().run);if(state){lastCheckpoint=state.checkpointEvent;lastEvent=-1;setMode('playing');}else{context.toast('Сохранение недоступно. Можно начать новый побег.');setMode('menu');}}
     else if(id==='pause'){if(mode==='playing'){save();setMode('paused');}}
     else if(id==='continue'){if(state?.status==='playing')setMode('playing');}
@@ -117,7 +150,11 @@ export async function createGame(context){
       if((state.soundEvent||0)!==lastSoundEvent){lastSoundEvent=state.soundEvent||0;sound(state.soundKind);}
       if(state.event!==lastEvent){lastEvent=state.event;sound();}
       if(state.status==='dead'){record().run=null;context.persist();setMode('dead');}
-      else if(state.status==='won'){const r=record();r.run=null;r.completed=true;context.persist();setMode('won');}
+      else if(state.status==='won'){
+        const r=record(),ending=state.answered?'pair':'solo';
+        if(!r.endings.includes(ending))r.endings.push(ending);
+        r.run=null;r.completed=true;context.persist();setMode('won');
+      }
       if(now-lastSave>7000)save();
     }
     if(mode==='playing'||mode==='paused'||mode==='dead'||mode==='won'){
@@ -130,9 +167,15 @@ export async function createGame(context){
   function hud(){
     $('#spMassValue').textContent=`${Math.ceil(state.mass)} / 100`;$('#spMassBar').setAttribute('aria-valuenow',String(Math.ceil(state.mass)));$('#spMassBar i').style.width=state.mass+'%';$('#spMassBar').dataset.low=String(state.mass<24);
     $('#spForm').textContent=FORMS[formFor(state.mass)].name+' форма';$('#spSector').textContent=ROOMS[state.room].title;$('#spObjective').textContent=objective(state);
-    const use=interaction(state),useButton=$('.sp-use');useButton.disabled=!use;useButton.hidden=use?.object.kind==='nest';useButton.querySelector('span').textContent=use?.label||'Подойди к объекту';
+    const calling=canAnswer(state),echoLabel=calling?'Ответить эхом':'Эхолокация';
+    const use=interaction(state),useButton=$('.sp-use');useButton.disabled=!use;
+    useButton.hidden=use?.object.kind==='nest'||(calling&&!use);
+    useButton.querySelector('span').textContent=use?.label||'Подойди к объекту';
     $('.sp-burst').disabled=state.dashCooldown>0;$('.sp-message').textContent=state.messageTime>0?state.message:'';
-    echoButton.hidden=!state.abilities.echo;echoButton.disabled=state.echoCooldown>0;echoButton.querySelector('span').textContent=state.echoCooldown>0?'Импульс · '+Math.ceil(state.echoCooldown)+'с':'Эхолокация';echoButton.setAttribute('aria-label','Эхолокация'+(state.echoCooldown>0?': восстановление '+Math.ceil(state.echoCooldown)+' секунд':': готова'));
+    echoButton.hidden=!state.abilities.echo;echoButton.disabled=state.echoCooldown>0;
+    echoButton.dataset.calling=String(calling&&!echoButton.disabled);
+    echoButton.querySelector('span').textContent=state.echoCooldown>0?'Импульс · '+Math.ceil(state.echoCooldown)+'с':echoLabel;
+    echoButton.setAttribute('aria-label',echoLabel+(state.echoCooldown>0?': восстановление '+Math.ceil(state.echoCooldown)+' секунд':': готова'));
   }
   function pausedByLifecycle(){if(active&&mode==='playing'){save();setMode('paused');}}
   function onScreen(name){if(name==='specimen'||!active)return;active=false;save();cancelAnimationFrame(raf);resetInput();leaveFullscreen();}

@@ -1,4 +1,4 @@
-import { PARTS, PART_IDS } from "./economy.mjs?v=2";
+import { PARTS, PART_IDS } from "./economy.mjs?v=3";
 import { cannonProfile } from "./guns.mjs?v=1";
 
 function hull(half) {

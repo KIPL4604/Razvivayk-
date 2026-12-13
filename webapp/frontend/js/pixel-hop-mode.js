@@ -4,24 +4,45 @@
   const status = document.getElementById("pixelHopStatus");
   const statusText = document.getElementById("pixelHopStatusText");
   const retryButton = document.querySelector('[data-pixel-hop-action="retry"]');
-  const gameUrl = "/static/games/pixel-hop-twins/index.html?v=9835295";
+  const gameUrl = "/static/games/pixel-hop-twins/index.html?v=colander-1";
   const pointerKeys = new Map();
   const heldPointers = new Map();
   let loadTimer = 0;
   let active = false;
 
+  const shell = document.getElementById("pixelHopShell");
+  const heading = document.getElementById("pixelHopTitle");
+  const mute = shell.querySelector('[data-pixel-hop-code="KeyM"]');
+  const pause = shell.querySelector('[data-pixel-hop-code="KeyP"]');
+  function setMode(phase, muted) {
+    const classic = phase === "classic";
+    shell.dataset.phase = phase;
+    heading.textContent = classic ? "Pixel Hop Twins" : "Операция «Дуршлаг»";
+    pause.disabled = !["classic", "play", "catch", "paused"].includes(phase);
+    pause.textContent = phase === "paused" ? "▶" : "II";
+    pause.setAttribute("aria-label", phase === "paused" ? "Продолжить" : "Пауза");
+    if (!classic) {
+      mute.setAttribute("aria-pressed", String(muted));
+      mute.setAttribute("aria-label", muted ? "Включить звук" : "Выключить звук");
+      mute.textContent = muted ? "×♪" : "♪";
+    } else {
+      mute.removeAttribute("aria-pressed");
+      mute.textContent = "♪";
+      mute.setAttribute("aria-label","Включить или выключить звук");
+    }
+  }
+
   function art() {
-    return '<svg class="game-art pixel-hop-art" viewBox="0 0 384 240" role="img" aria-label="Пиксельный герой на платформе с кристаллом">' +
-      '<rect width="384" height="240" fill="#111827"/><path d="M0 138 54 84 105 138 166 57 237 138 303 74 384 151V240H0Z" fill="#27334F"/><path d="M0 172 68 119 135 174 209 111 285 173 344 130 384 160V240H0Z" fill="#34446A"/><g fill="#F4D37A"><rect x="37" y="33" width="5" height="5"/><rect x="93" y="66" width="4" height="4"/><rect x="284" y="34" width="5" height="5"/><rect x="340" y="79" width="4" height="4"/></g><g fill="#7D83F6"><rect x="246" y="105" width="16" height="16"/><rect x="250" y="97" width="8" height="8"/><rect x="250" y="121" width="8" height="8"/></g><g fill="#4FCB9D"><rect x="0" y="193" width="384" height="47"/><rect x="0" y="193" width="384" height="7" fill="#96E8C3"/><rect x="31" y="216" width="22" height="8" fill="#347B67"/><rect x="86" y="205" width="22" height="8" fill="#347B67"/><rect x="141" y="224" width="22" height="8" fill="#347B67"/><rect x="312" y="208" width="22" height="8" fill="#347B67"/></g><g shape-rendering="crispEdges"><rect x="153" y="148" width="26" height="35" fill="#F5C85B"/><rect x="148" y="155" width="7" height="17" fill="#F5C85B"/><rect x="177" y="155" width="7" height="17" fill="#F5C85B"/><rect x="157" y="137" width="18" height="17" fill="#F5C85B"/><rect x="159" y="142" width="4" height="4" fill="#111827"/><rect x="170" y="142" width="4" height="4" fill="#111827"/><rect x="158" y="180" width="7" height="8" fill="#7252A8"/><rect x="169" y="180" width="7" height="8" fill="#7252A8"/></g><rect x="266" y="184" width="74" height="9" fill="#D99163"/><rect x="232" y="184" width="14" height="9" fill="#F4D37A"/><path d="M339 172h30v21h-30z" fill="#D99163"/><path d="M349 172h10v21h-10z" fill="#F4D37A"/></svg>';
+    return '<img class="game-art pixel-hop-art" loading="lazy" decoding="async" src="/static/assets/pixel-hop-cover.png" alt="">';
   }
 
   function catalog(filter) {
     const hidden = filter !== "Все" && filter !== "Аркада";
     return '<button class="campaign-card pixel-hop-card" type="button" data-pixel-hop-action="open" ' +
       (hidden ? "hidden" : "") +
-      ' aria-label="Pixel Hop Twins. Пиксельный платформер на два уровня. Открыть игру">' + art() +
-      '<span class="campaign-card-copy"><span class="campaign-category">Аркада · пиксельный платформер</span>' +
-      '<strong>Pixel Hop Twins</strong><span class="campaign-card-progress"><span>2 уровня · кристаллы и двойной прыжок</span>' +
+      ' aria-label="Папич: операция «Дуршлаг». Pixel Hop Twins. Открыть игру">' + art() +
+      '<span class="campaign-card-copy"><span class="campaign-category">Аркада · платформер</span>' +
+      '<strong>Папич: операция «Дуршлаг»</strong><span class="campaign-card-progress"><span>3 этапа + классика</span>' +
       '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span></button>';
   }
 
@@ -59,6 +80,7 @@
 
   function beginLoad() {
     window.clearTimeout(loadTimer);
+    setMode("title", false);
     status.hidden = false;
     status.classList.remove("is-error");
     statusText.textContent = "Загружаем игру…";
@@ -117,6 +139,11 @@
 
   window.addEventListener("message", event => {
     if (!active || event.origin !== window.location.origin || event.source !== frame.contentWindow || event.data?.source !== "teramont-pixel-hop") return;
+    if (event.data.type === "state" || event.data.type === "ready") {
+      const phase = event.data.phase || "classic";
+      if (shell.dataset.phase !== phase) releaseAll();
+      setMode(phase, !!event.data.muted);
+    }
     if (event.data.type === "ready") {
       window.clearTimeout(loadTimer);
       status.hidden = true;
@@ -131,6 +158,7 @@
       event.preventDefault();
       button.setPointerCapture?.(event.pointerId);
       button.classList.add("is-pressed");
+      frame.contentWindow?.focus();
       press(event.pointerId, button.dataset.pixelHopCode);
     });
     const releaseButton = event => {

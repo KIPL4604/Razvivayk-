@@ -2,13 +2,13 @@
 const SpecimenMode=(()=>{
   let controller=null,loading=null,generation=0;
   const art=()=>'<img class="game-art specimen-art" src="/static/assets/specimen/cover.png?v=3" alt="" width="384" height="240" loading="lazy">';
-  function catalog(){return '<button class="campaign-card specimen-catalog" type="button" data-sp-action="open" '+(gameFilter!=="Все"&&gameFilter!=="Аркада"?'hidden':'')+' aria-label="Нулевой образец. Пиксельный экшен. Первый прототип">'+art()+'<span class="campaign-card-copy"><span class="campaign-category">Прототип · Экшен</span><strong>Нулевой образец</strong><span class="campaign-card-progress"><span>Побег из лаборатории · 8 комнат</span>'+uiIcon('arrow')+'</span></span></button>';}
+  function catalog(){return '<button class="campaign-card specimen-catalog" type="button" data-sp-action="open" '+(gameFilter!=="Все"&&gameFilter!=="Аркада"?'hidden':'')+' aria-label="Нулевой образец. Пиксельный экшен. Восемь секторов, два финала">'+art()+'<span class="campaign-card-copy"><span class="campaign-category">Аркада · Экшен</span><strong>Нулевой образец</strong><span class="campaign-card-progress"><span>8 секторов · 2 финала</span>'+uiIcon('arrow')+'</span></span></button>';}
   function enter(){return GameAssets.enter('specimen',enterReady);}
   async function enterReady(){
     const ticket=++generation;showScreen('specimen');const mount=document.querySelector('#specimenMount');
     if(!controller)mount.innerHTML='<div class="sp-loading" role="status">Устанавливаем связь с образцом…</div>';
     try{
-      loading||=import('/static/js/specimen/game.mjs?v=static-map-1').then(m=>m.createGame({getSaved:()=>saved,persist:saveState,navigate:showScreen,telegram:tg,toast:showToast})).catch(e=>{loading=null;throw e;});
+      loading||=import('/static/js/specimen/game.mjs?v=two-signals-1').then(m=>m.createGame({getSaved:()=>saved,persist:saveState,navigate:showScreen,telegram:tg,toast:showToast})).catch(e=>{loading=null;throw e;});
       controller=await loading;if(ticket!==generation||activeScreen!=='specimen')return;controller.enter();
     }catch{
       if(ticket!==generation||activeScreen!=='specimen')return;

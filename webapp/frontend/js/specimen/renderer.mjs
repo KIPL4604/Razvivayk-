@@ -1,6 +1,7 @@
 import {TILE,COLS,ROWS,WIDTH,HEIGHT,ROOMS,formFor} from './world.mjs';
 import {currentRoom,blocked,targetFor,flameClear} from './engine.mjs';
 import {SCENES,VISUAL_LIMITS} from './presentation.mjs';
+import {drawSignal} from './afterglow.mjs';
 import {drawOrganism} from './organism.mjs?v=5';
 import {BLOOD} from './tuning.mjs';
 import {drawLabProp,drawStaff,drawEcho} from './life-renderer.mjs';
@@ -259,6 +260,7 @@ export async function createRenderer(canvas){
     const room=currentRoom(s),gate=ROOMS[s.room].gate;
     if(gate){if(!room.gateOpen){steel(ctx,7,gate.x-7,gate.y,38,gate.h);ctx.fillStyle='#e74347';ctx.fillRect(gate.x+10,gate.y+12,2,gate.h-24);}else{steel(ctx,14,gate.x-8,gate.y-6,40,12);ctx.fillStyle='#aecab0';ctx.fillRect(gate.x+8,gate.y-3,8,2);}}
     illuminate(s);atmosphere(s);drawEcho(ctx,s,reduced.matches);
+    if(ROOMS[s.room].signal)drawSignal(ctx,ROOMS[s.room].signal,s,reduced.matches);
     if(!reduced.matches)for(const f of s.flashes){ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=f.life/f.max*.24;ctx.fillStyle=f.color;ctx.beginPath();ctx.arc(f.x,f.y,f.radius,0,Math.PI*2);ctx.fill();ctx.restore();}
     ctx.restore();ctx.drawImage(vignette,0,0);
   }

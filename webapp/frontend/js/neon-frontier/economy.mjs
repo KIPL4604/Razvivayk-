@@ -60,7 +60,7 @@ export function restoreHangar(raw, legacyBest = 0) {
     { id: opened, caseId: receipt.caseId, part: receipt.part, rank: receipt.rank, refund: receipt.refund } : null;
   return {
     version: 1, coins: whole(saved?.coins, 120), best: Math.max(whole(saved?.best, 0), whole(legacyBest, 0)),
-    ships, modules, fits, opened, pending,
+    ships, modules, fits, opened, pending, bestRescue: whole(saved?.bestRescue, null, 3),
     active: Object.hasOwn(ships, saved?.active) ? saved.active : STARTER,
   };
 }
@@ -132,7 +132,8 @@ export function rewardFor(run) {
   return Math.floor(bounty * (run.build?.salvage ?? 1));
 }
 
-export function completeFlight(profile, score, reward) {
+export function completeFlight(profile, score, reward, rescued = null) {
+  if (rescued !== null) profile.bestRescue = Math.max(profile.bestRescue ?? 0, rescued);
   profile.best = Math.max(profile.best, score);
   profile.coins = Math.min(MAX, profile.coins + reward);
 }

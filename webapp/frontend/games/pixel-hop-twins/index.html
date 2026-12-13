@@ -1,15 +1,40 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pixel Hop Twins · Развивайка</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Папич: операция «Дуршлаг»</title>
+  <link rel="stylesheet" href="operation.css">
 </head>
-<body>
-  <div id="container">
-    <canvas id="gameCanvas" tabindex="0" aria-label="Игровое поле Pixel Hop Twins"></canvas>
-  </div>
-  <script type="module" src="src/main.js"></script>
+<body data-phase="title">
+  <main>
+    <canvas id="gameCanvas" tabindex="0" aria-label="Кот-дрон. Стрелки или A и D: движение. Пробел: двойной прыжок. P: пауза."></canvas>
+    <section id="hud" hidden>
+      <div id="status"><span id="health" aria-label="3 жизни">♥♥♥</span><strong id="stage"></strong><span id="score"></span></div>
+      <div id="goal" role="status"></div>
+      <div id="tip"></div>
+    </section>
+    <section id="sheet" aria-labelledby="heading">
+      <div id="panel">
+        <canvas id="reward" width="100" height="44" hidden aria-hidden="true"></canvas>
+        <p id="kicker">ПАПИЧ В ЭФИРЕ</p>
+        <h1 id="heading">Операция<br><em>Дуршлаг</em></h1>
+        <p id="story">Папич за пультом кота-дрона. Собери дуршлаг из золотых деталей и увернись от помидоров!</p>
+        <div id="buttons">
+          <button type="button" id="action">Играть</button>
+          <a id="classic" href="classic.html">Классика: Pixel Hop Twins</a>
+          <button type="button" hidden id="menu">В меню</button>
+        </div>
+        <p id="record" hidden></p>
+      </div>
+    </section>
+  </main>
+  <nav id="controls" hidden aria-label="Управление">
+    <button data-key="ArrowLeft" aria-label="Влево">←</button>
+    <button data-key="ArrowRight" aria-label="Вправо">→</button>
+    <button data-key="KeyP" aria-label="Пауза">II</button>
+    <button data-key="Space">Прыжок</button>
+  </nav>
+  <script type="module" src="src/stream.mjs"></script>
 </body>
 </html>

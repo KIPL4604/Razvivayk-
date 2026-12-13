@@ -1,16 +1,15 @@
 /* The title screen uses the same authored menu, without importing simulation. */
-import {renderMenu} from './menu.mjs?v=last-beacon-1';
+import {renderMenu} from './menu.mjs?v=northern-line-1';
 import {CHARACTERS} from './catalog.mjs';
 import {normalizeMeta,mapAvailable} from './economy.mjs';
 import {preloadMenu,menuSceneURL} from './preload.mjs?v=last-beacon-1';
-import './title-motion.mjs';
+import './title-motion.mjs?v=northern-line-1';
 
 export async function prepareHome(raw,onProgress){
  const value=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
  const meta=normalizeMeta(value.meta);
  const character=Object.hasOwn(CHARACTERS,value.selection?.character)&&meta.unlocked.includes(value.selection.character)?value.selection.character:'scout';
- let map=mapAvailable(meta,value.selection?.map)?value.selection.map:'garden';
- if(map==='crater')map=mapAvailable(meta,'castle')?'castle':'quarry';
+ const map=mapAvailable(meta,value.selection?.map)?value.selection.map:'garden';
  await preloadMenu(onProgress);
  const record={...value,meta,settings:{sound:value.settings?.sound===true,volume:value.settings?.volume??70}};
  return renderMenu({page:'home',book:'weapons',character,map,record,icon:()=>'<span class="lumen-coin-icon" aria-hidden="true"></span>',recipes:()=>''});

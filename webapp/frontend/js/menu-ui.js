@@ -4,6 +4,7 @@
   let preferences = {};
   try { preferences = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch {}
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const lumenTitleMoves = () => (preferences.lumenTitleMotion ?? preferences.motion) !== false;
   function apply() {
     document.documentElement.dataset.theme = preferences.theme === 'light' ? 'light' : 'dark';
     document.documentElement.dataset.menuMotion = preferences.motion === false || reduced.matches ? 'off' : 'on';
@@ -11,6 +12,12 @@
     const telegram=window.Telegram?.WebApp,color=preferences.theme==='light'?'#f4f4f2':'#141414';
     if(telegram?.initData){for(const method of ['setHeaderColor','setBackgroundColor']){try{telegram[method]?.(color);}catch{}}if(telegram.isVersionAtLeast?.('7.10')){try{telegram.setBottomBarColor?.(color);}catch{}}}
     document.querySelectorAll('[data-ui-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.uiTheme===document.documentElement.dataset.theme)));
+    const titleMoving = lumenTitleMoves();
+    document.documentElement.dataset.lumenTitleMotion = titleMoving ? 'on' : 'off';
+    document.querySelectorAll('[data-lumen-motion-toggle]').forEach(button => {
+      button.textContent = titleMoving ? 'Заставка: анимация вкл' : 'Заставка: анимация выкл';
+      button.setAttribute('aria-pressed', String(titleMoving));
+    });
     const moving=preferences.motion!==false&&!reduced.matches;
     document.querySelectorAll('[data-motion-label]').forEach(b=>{b.textContent=moving?'Эффекты: вкл':'Эффекты: выкл';b.setAttribute('aria-pressed',String(moving));});
     document.dispatchEvent(new CustomEvent('menu-preferences'));
@@ -41,9 +48,10 @@
   for(const name of ['pointerover','pointerdown','focusin'])document.addEventListener(name,arrowFeedback);
   reduced.addEventListener('change',apply);
   document.addEventListener('click',e=>{
-    const control=e.target.closest('[data-ui-theme],[data-ui-motion]');
+    const control=e.target.closest('[data-ui-theme],[data-ui-motion],[data-lumen-motion-toggle]');
     if(!control)return;
     if(control.hasAttribute('data-ui-theme'))set('theme',control.dataset.uiTheme);
+    else if(control.hasAttribute('data-lumen-motion-toggle'))set('lumenTitleMotion',!lumenTitleMoves());
     else set('motion',preferences.motion===false);
   });
   apply();

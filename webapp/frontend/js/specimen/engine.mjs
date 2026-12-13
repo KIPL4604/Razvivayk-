@@ -16,6 +16,10 @@ export const VERSION=5, LIMITS=Object.freeze({nodes:16,limbs:10,bullets:40,...EF
 const H=1/60,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),hyp=Math.hypot;
 const finite=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
 export function currentRoom(s){return s.rooms[s.room];}
+export function canAnswer(s){
+  const signal=ROOMS[s.room].signal;
+  return !!signal&&!s.answered&&s.abilities.echo&&hyp(s.x-signal.x,s.y-signal.y)<=ECHO.radius;
+}
 export function notice(s,message){s.message=message;s.messageTime=4;s.event++;}
 function makeNode(x,y,r,parent){return{x,y,px:x,py:y,r,parent};}
 function resize(s){
@@ -30,7 +34,7 @@ function resize(s){
 export function createRun(){
   const s={version:VERSION,room:0,rooms:ROOMS.map(freshRoom),nodes:[],limbs:[],x:ROOMS[0].spawn[0],y:ROOMS[0].spawn[1],mass:32,time:0,ticks:0,accumulator:0,
     status:'playing',visited:[0],grab:null,grabTime:0,aimX:1,aimY:0,dash:0,dashCooldown:0,invulnerable:0,
-    bullets:[],particles:[],decals:[],fragments:[],flashes:[],noises:[],tendril:null,impact:0,abilities:{echo:false},echoCooldown:0,echoTime:0,echoTargets:[],kills:0,event:0,checkpointEvent:0,message:'Ты проснулся. Найди выход из изолятора.',messageTime:6};
+    bullets:[],particles:[],decals:[],fragments:[],flashes:[],noises:[],tendril:null,impact:0,abilities:{echo:false},answered:false,echoCooldown:0,echoTime:0,echoTargets:[],kills:0,event:0,checkpointEvent:0,message:'Ты проснулся. Найди выход из изолятора.',messageTime:6};
   resize(s);updateAnchors(s,0,0,blocked,H);return s;
 }
 function rectPush(n,b){
@@ -261,7 +265,12 @@ function changeRoom(s,delta){
 function tick(s,input){
   s.time+=H;s.ticks++;s.messageTime=Math.max(0,s.messageTime-H);s.invulnerable=Math.max(0,s.invulnerable-H);s.dashCooldown=Math.max(0,s.dashCooldown-H);s.dash=Math.max(0,s.dash-H);
   tickNoises(s,H);s.impact=Math.max(0,s.impact-BODY.impactDecay*H);s.impactCooldown=Math.max(0,(s.impactCooldown||0)-H);
-  tickEcho(s,H);if(input.echo)activateEcho(s);
+  tickEcho(s,H);
+  if(input.echo&&activateEcho(s)&&canAnswer(s)){
+    s.answered=true;
+    s.checkpointEvent++;
+    notice(s,'Второе сердце бьётся в такт твоему. Веди его к выходу.');
+  }
   let ix=Number.isFinite(input.x)?input.x:0,iy=Number.isFinite(input.y)?input.y:0,len=hyp(ix,iy);if(len>1){ix/=len;iy/=len;len=1;}
   if(finite(input.aimX,-1,1)&&finite(input.aimY,-1,1)&&hyp(input.aimX,input.aimY)>.1){const a=hyp(input.aimX,input.aimY);s.aimX=input.aimX/a;s.aimY=input.aimY/a;}
   else if(len>.1&&!input.grabbing){s.aimX=ix/(len||1);s.aimY=iy/(len||1);}
@@ -336,7 +345,7 @@ export function step(s,dt,input={}){
   while(s.accumulator>=H&&count++<10&&s.status==='playing'){tick(s,input);s.accumulator-=H;input={...input,interact:false,burst:false,echo:false};}
   return s;
 }
-export function serialize(s){return{version:VERSION,room:s.room,x:s.x,y:s.y,mass:s.mass,time:s.time,kills:s.kills,status:s.status,abilities:{...s.abilities},echoCooldown:s.echoCooldown,
+export function serialize(s){return{version:VERSION,room:s.room,x:s.x,y:s.y,mass:s.mass,time:s.time,kills:s.kills,status:s.status,abilities:{...s.abilities},answered:s.answered,echoCooldown:s.echoCooldown,
   decals:s.decals.map(d=>({...d})),visited:[...s.visited],rooms:s.rooms.map(r=>({gateOpen:r.gateOpen,enemies:r.enemies.map(e=>({id:e.id,x:e.x,y:e.y,dead:e.dead,eaten:e.eaten,hp:e.hp,knock:e.knock,vx:e.vx,vy:e.vy,pose:e.pose?e.pose.map(n=>({...n})):null,brain:{dir:e.dir,memory:e.memory||0,alert:e.alert||0,lastSeen:e.lastSeen||null,threatForm:e.threatForm??null,station:e.station||null,workPhase:e.workPhase||0,climbing:e.climbing?.ladder||null}})),objects:r.objects.map(o=>({id:o.id,x:o.x,y:o.y,bank:o.bank||0,hp:o.hp??0,broken:o.broken===true,lit:o.lit===true,vx:o.vx||0,vy:o.vy||0,angle:o.angle||0,spin:o.spin||0,thrown:o.thrown===true,hitIds:o.hitIds||[]}))}))};}
 export function restore(raw){
   if(!raw||![1,2,3,4,VERSION].includes(raw.version)||!Number.isInteger(raw.room)||raw.room<0||raw.room>=(raw.version<5?6:ROOMS.length)||!finite(raw.mass,1,100)||!finite(raw.x,10,758)||!finite(raw.y,20,HEIGHT-10)||!finite(raw.time,0,864000)||!Array.isArray(raw.rooms)||raw.rooms.length!==(raw.version<5?6:ROOMS.length)||!['playing','won'].includes(raw.status))return null;
@@ -346,6 +355,10 @@ export function restore(raw){
   if(raw.version===5){
     if(typeof raw.abilities?.echo!=='boolean'||!finite(raw.echoCooldown,0,ECHO.cooldown))return null;
     s.abilities={echo:raw.abilities.echo};s.echoCooldown=raw.echoCooldown;
+    // The first v5 saves had no optional signal in the swamp.
+    if(raw.answered!==undefined&&typeof raw.answered!=='boolean')return null;
+    s.answered=raw.answered===true&&s.abilities.echo&&
+      (ROOMS[s.room].signal!==null||s.visited.some(i=>ROOMS[i].signal!==null));
   }else s.abilities.echo=s.visited.some(n=>n>=ECHO.unlockRoom);
   for(let i=0;i<raw.rooms.length;i++){
     const rr=raw.rooms[i];if(!rr||typeof rr.gateOpen!=='boolean'||!Array.isArray(rr.enemies)||!Array.isArray(rr.objects))return null;
@@ -406,6 +419,10 @@ export function restore(raw){
 export function objective(s){
   if(s.status==='won')return 'Побег завершён';
   const r=ROOMS[s.room],dynamic=currentRoom(s);
+  if(r.signal&&s.abilities.echo){
+    if(s.answered)return 'Вместе к выходу наверху справа';
+    return canAnswer(s)?'Ответь эхом · Выход справа вверху':'Сигнал слева · Выход справа вверху';
+  }
   if(s.room===5&&!dynamic.gateOpen&&dynamic.objects.some(o=>o.relay&&!o.broken))return 'Панель наверху → ящик или большая форма → терминал';
   if(r.vent&&!dynamic.gateOpen)return formFor(s.mass)>0?'Резервуар → малая форма → вентиляция':'Вентиляция над площадкой → обход двери';
   if(r.gate&&!dynamic.gateOpen)return r.gate.kind==='heavy'?'Большая форма → грузовая дверь на среднем этаже':r.gate.kind==='terminal'?'Поднимись к терминалу шлюза':'Поднимись к рычагу блокировки';

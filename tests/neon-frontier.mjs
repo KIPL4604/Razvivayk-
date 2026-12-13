@@ -1,3 +1,4 @@
+import { convoyRoute } from "./neon-frontier-pilot.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HEIGHT, HULL, SECTORS, WIDTH, newFlight, stepFlight } from "../webapp/frontend/js/neon-frontier/flight.mjs";
@@ -126,8 +127,19 @@ test("defeating the commanders clears their fire, repairs the ship and ends the 
   run.clock = SECTORS[1].waves.at(-1)[0] + 4;
   advance(run, STEP);
   lastHit();
-  assert.equal(run.phase, "won");
+  assert.equal(run.phase, "transit");
   assert.equal(run.score, 6000);
+  advance(run, 2.65);
+  assert.equal(run.sector, 2);
+  assert.equal(run.player.hull, HULL);
+  run.wave = SECTORS[2].waves.length;
+  run.clock = SECTORS[2].waves.at(-1)[0] + 4;
+  advance(run, STEP);
+  lastHit();
+  assert.equal(run.phase, "won");
+  assert.equal(run.score, 11000);
+  advance(run, 10);
+  assert.equal(run.score, 11000);
 });
 
 test("an old browser record survives migration and malformed upgrades are repaired", () => {
@@ -235,4 +247,98 @@ test("a flight takes a snapshot of the active ship and the modules affect combat
   assert.equal(run.player.hull, 5);
   assert.ok(run.player.guard > 1.9);
   assert.equal(run.build.damage, 1.24);
+});
+
+test("each sector offers one pod; rescue repairs, pulses nearby fire and cannot double-count", () => {
+  for (const [sector, stage] of SECTORS.entries()) {
+    const run = newFlight();
+    run.sector = sector;
+    run.wave = stage.waves.length;
+    advance(run, 6);
+    assert.ok(run.pod);
+    assert.ok(run.pod.x > 0 && run.pod.x < WIDTH && run.pod.y > 0);
+    run.player.x = run.pod.x;
+    run.player.y = run.pod.y;
+    run.player.hull = 1;
+    run.threats = [run.pod.x, run.pod.x > WIDTH / 2 ? 12 : 244].map(x => ({ x, y: run.pod.y, vx: 0, vy: 0, kind: "rose" }));
+    advance(run, STEP);
+    assert.equal(run.pod, null);
+    assert.equal(run.player.hull, 2);
+    assert.equal(run.threats.length, 1);
+    assert.equal(run.score, 400);
+    assert.equal(run.rescued, 1);
+    advance(run, 7);
+    assert.equal(run.pod, null);
+    assert.equal(run.rescued, 1);
+    assert.equal(run.score, 400);
+  }
+});
+
+test("a missed escape pod expires before the commander and does not count", () => {
+  const run = newFlight();
+  run.wave = SECTORS[0].waves.length;
+  advance(run, 6);
+  assert.ok(run.pod);
+  advance(run, 11);
+  assert.equal(run.pod, null);
+  assert.equal(run.rescued, 0);
+  assert.equal(run.score, 0);
+});
+
+test("the final commander's announced opening matches each curtain in both phases", () => {
+  for (const fraction of [1, .4]) {
+    const run = approachCommander(2);
+    run.boss.hp *= fraction;
+    advance(run, 1.15);
+    const gap = run.boss.gap;
+    assert.ok(gap > 0 && gap < WIDTH);
+    assert.equal(run.threats.length, 0);
+    advance(run, .8);
+    assert.ok(run.threats.length >= 12);
+    assert.ok(run.threats.every(shot => Math.abs(shot.x - gap) > 20 && shot.vx === 0));
+    assert.equal(run.boss.gap, null);
+  }
+});
+
+test("a successful rescue record survives old saves and is never downgraded by a loss", () => {
+  const profile = restoreHangar({ version: 1, coins: 432, best: 8900 });
+  assert.equal(profile.bestRescue, null);
+  completeFlight(profile, 7800, 60, 0);
+  assert.equal(profile.bestRescue, 0);
+  completeFlight(profile, 8000, 80, 3);
+  completeFlight(profile, 300, 10);
+  completeFlight(profile, 900, 20, 1);
+  const loaded = restoreHangar(JSON.parse(JSON.stringify(profile)));
+  assert.equal(loaded.coins, 602);
+  assert.equal(loaded.bestRescue, 3);
+  assert.equal(loaded.best, 8900);
+  assert.equal(restoreHangar({ version: 1, bestRescue: 999 }).bestRescue, null);
+});
+
+test("rescued pilots each absorb one final boss impact, including simultaneous shots", () => {
+  const run = newFlight();
+  run.sector = 2;
+  run.rescued = 1;
+  run.wave = SECTORS[2].waves.length;
+  run.clock = SECTORS[2].waves.at(-1)[0] + 4;
+  advance(run, STEP);
+  assert.equal(run.escorts, 1);
+  const shot = { x: run.player.x, y: run.player.y, vx: 0, vy: 0, kind: "amber" };
+  run.threats = [{...shot}, {...shot}];
+  advance(run, STEP);
+  assert.equal(run.escorts, 0);
+  assert.equal(run.player.hull, HULL);
+  assert.ok(run.player.guard > 0);
+  advance(run, 1.7);
+  assert.equal(run.player.hull, HULL - 1);
+});
+
+test("stock ship can finish the whole convoy route using only movement", () => {
+  const { run, commanders } = convoyRoute();
+  assert.equal(run.phase, "won");
+  assert.deepEqual([...commanders], [0, 1, 2]);
+  assert.equal(run.rescued, SECTORS.length);
+  assert.ok(run.player.hull > 0);
+  assert.ok(run.score > 20000);
+  assert.ok(rewardFor(run) > 500);
 });

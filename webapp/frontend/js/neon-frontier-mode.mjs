@@ -1,8 +1,9 @@
-import { WIDTH, HEIGHT, SECTORS, newFlight, stepFlight } from "./neon-frontier/flight.mjs?v=5";
-import { createPainter, RENDER_SCALE } from "./neon-frontier/art.mjs?v=5";
-import { rewardFor } from "./neon-frontier/economy.mjs?v=2";
-import { createDepot } from "./neon-frontier/depot.mjs?v=3";
+import { WIDTH, HEIGHT, SECTORS, newFlight, stepFlight } from "./neon-frontier/flight.mjs?v=6";
+import { createPainter, RENDER_SCALE } from "./neon-frontier/art.mjs?v=6";
+import { rewardFor } from "./neon-frontier/economy.mjs?v=3";
+import { createDepot } from "./neon-frontier/depot.mjs?v=4";
 import { cannonProfile } from "./neon-frontier/guns.mjs?v=1";
+import { createRadio } from "./neon-frontier/radio.mjs?v=1";
 
 const STEP = 1 / 60;
 const CONTROLS = {
@@ -24,12 +25,21 @@ export function createNeonFrontierController() {
             Меню
           </button>
           <h1 id="neonFrontierTitle">Неоновый рубеж</h1>
-          <button class="neon-button neon-pause" type="button" aria-label="Пауза" title="Пауза (P или Esc)" data-neon="pause">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10m6-10v10"/></svg>
-          </button>
+          <div class="neon-switches">
+            <button type="button" class="neon-button" data-neon="sound" aria-label="Звук" aria-pressed="false" title="Звук">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 7h3l5-4v14l-5-4H3z"/>
+                <path class="neon-sound-off" d="m14 8 4 4m0-4-4 4"/>
+                <path class="neon-sound-on" d="M14 7q3 3 0 6m2-8q5 5 0 10"/>
+              </svg>
+            </button>
+            <button class="neon-button neon-pause" type="button" aria-label="Пауза" title="Пауза (P или Esc)" data-neon="pause">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10m6-10v10"/></svg>
+            </button>
+          </div>
         </div>
         <dl class="neon-hud">
-          <div><dt>Сектор</dt><dd data-neon="sector">01/02</dd></div>
+          <div><dt>Сектор</dt><dd data-neon="sector">01/0${SECTORS.length}</dd></div>
           <div><dt>Корпус</dt><dd data-neon="hull"></dd></div>
           <div><dt data-neon="gun-label">Огонь</dt><dd data-neon="weapon">I</dd></div>
           <div><dt>Очки</dt><dd data-neon="score">000000</dd></div>
@@ -48,6 +58,7 @@ export function createNeonFrontierController() {
               <p class="neon-code" data-neon="code"></p>
               <h2 id="neonPanelTitle" tabindex="-1"></h2>
               <p class="neon-detail" data-neon="detail"></p>
+              <p class="neon-report" data-neon="report"></p>
               <p class="neon-best"><span>Твой рекорд</span> <strong data-neon="best"></strong></p>
               <p class="neon-bounty" data-neon="bounty" role="status" hidden></p>
               <button class="neon-button" type="button" data-neon="retry-reward" hidden>Сохранить награду</button>
@@ -60,10 +71,12 @@ export function createNeonFrontierController() {
       <footer class="neon-footer" id="neonControls">
         <span class="neon-keyboard">WASD / стрелки</span>
         <span class="neon-touch">Веди корабль пальцем</span>
-        <span>Автоогонь</span>
+        <span class="neon-rescued" data-neon="rescued"></span>
       </footer>
     </div>`;
   const pick = name => mount.querySelector('[data-neon="' + name + '"]');
+  const radio = createRadio(pick("sound"));
+  const rescued = pick("rescued");
   const shell = mount.querySelector(".neon-shell");
   const canvas = mount.querySelector("canvas");
   const ctx = canvas.getContext("2d", { alpha: false });
@@ -113,10 +126,14 @@ export function createNeonFrontierController() {
     const level = run?.weapon ?? 1;
     const points = run?.score ?? 0;
     const commander = run?.boss;
-    const notice = run?.phase === "transit" ? "Орбита свободна · ремонт корпуса"
-      : commander && commander.age < 1.35 ? "Командир в зоне"
+
+    const notice = run.phase === "transit" ? (index === 0 ? "Док: Ещё два сигнала. Продолжай поиск." :
+      run.rescued ? "«Заря»: Включим щиты у створа!" : "Последний сигнал за створом")
+      : run.rescueFlash > 0 ? "Капсула на борту! +400"
+      : run.pod && run.pod.y < 48 ? "Подбери зелёную капсулу"
+      : commander && commander.age < 1.35 ? (index === 2 ? "Ищи проход между линиями" : "Командир в зоне")
       : run?.phase === "waves" && run.clock < 1.65 ? SECTORS[index].name : "";
-    const key = [index, maxHull, health, level, points, run.gun, commander?.hp, notice].join("|");
+    const key = [index, maxHull, health, level, points, run.gun, commander?.hp, run.escorts, notice].join("|");
     if (previousHud === key) return;
     previousHud = key;
     sector.textContent = `0${index + 1}/0${SECTORS.length}`;
@@ -126,6 +143,7 @@ export function createNeonFrontierController() {
     weapon.textContent = ["I", "II", "III"][level - 1];
     gunLabel.textContent = cannonProfile(run.build.parts.cannon).label;
     score.textContent = format(points);
+    rescued.textContent = index === 2 && commander ? `Щиты: ${run.escorts}` : `Спасено ${run.rescued}/${SECTORS.length}`;
     boss.hidden = !commander;
     if (commander) {
       bossName.textContent = SECTORS[index].boss;
@@ -147,15 +165,23 @@ export function createNeonFrontierController() {
       if (focus) canvas.focus({ preventScroll: true });
       return;
     }
+    const allSafe = run.rescued === SECTORS.length;
+    const ending = allSafe ? "В доке горят три огня. «Заря» на связи: «Нас встречают. Ты тоже возвращайся»." :
+      run.rescued ? "Створ открыт. Из дока вышла поисковая группа за оставшимися капсулами." :
+        "Створ открыт, но «Заря» молчит. В следующем вылете подбери зелёные капсулы.";
     const copy = {
-      paused: ["ПОЛЁТ ПРИОСТАНОВЛЕН", "Пауза", SECTORS[run?.sector ?? 0].name, "Продолжить"],
+      paused: [SECTORS[run.sector].name, "Пауза", run.sector === 2 && run.boss ?
+        "Держись между зелёными полосами, чтобы пройти сквозь ряд снарядов." :
+        "Огонь автоматический. Подбери капсулу: она чинит корпус и даёт щит в финале.", "Продолжить"],
       lost: ["СВЯЗЬ ПОТЕРЯНА", "Корабль сбит", `Сектор 0${(run?.sector ?? 0) + 1} · ${run?.score ?? 0} очков`, "Новый вылет"],
-      won: ["ЦЕЛЬ ВЫПОЛНЕНА", "Рубеж пройден", `Оба командира уничтожены · ${run?.score ?? 0} очков`, "Новый вылет"],
+      won: ["ОПЕРАЦИЯ «ЗАРЯ»", allSafe ? "Все дома" : "Рубеж пройден", ending, "Новый вылет"],
     };
     const [code, heading, detail, action] = copy[status];
     pick("code").textContent = code;
     title.textContent = heading;
     pick("detail").textContent = detail;
+    pick("report").textContent = `Спасено: ${run.rescued} из ${SECTORS.length}` +
+      (status === "won" ? ` · ${run.score} очков` : "");
     pick("best").textContent = format(Math.max(run.score, depot.best));
     bounty.hidden = !payout;
     bounty.textContent = !payout ? "" : payout.saving ? "Сохраняем добычу…" :
@@ -176,7 +202,7 @@ export function createNeonFrontierController() {
     if (result.saving || result.saved) return;
     result.saving = true;
     updatePanel(false);
-    result.saved = await depot.reward(result.score, result.amount);
+    result.saved = await depot.reward(result.score, result.amount, result.rescued);
     result.saving = false;
     if (payout === result && active && !shell.hidden) updatePanel(document.activeElement === title);
   }
@@ -192,16 +218,26 @@ export function createNeonFrontierController() {
       y += CONTROLS[key][1];
     }
     const input = { x: Math.sign(x), y: Math.sign(y), target };
+    const { phase, rescued: boarded, escorts, kills } = run;
+    const hullBefore = run.player.hull;
+    const gap = run.boss?.gap;
     while (accumulator >= STEP) {
       stepFlight(run, input, STEP);
       accumulator -= STEP;
     }
+    if (phase !== run.phase) radio.play(run.phase);
+    else if (boarded !== run.rescued) radio.play("rescue");
+    else if (escorts > run.escorts) radio.play("guard");
+    else if (hullBefore > run.player.hull) radio.play("hit");
+    else if (gap == null && run.boss?.gap != null) radio.play("warning");
+    else if (kills < run.kills) radio.play("clear");
     updateHud();
     paint(run, motion.matches);
     if (run.phase === "lost" || run.phase === "won") {
       stop();
       status = run.phase;
-      payout = { score: run.score, amount: rewardFor(run), saving: false, saved: false };
+      payout = { score: run.score, amount: rewardFor(run), rescued: status === "won" ? run.rescued : null,
+        saving: false, saved: false };
       settle(payout);
       updatePanel(true);
       return;
@@ -211,6 +247,7 @@ export function createNeonFrontierController() {
 
   function play(restart = false) {
     if (!active || status === "playing") return;
+    radio.unlock();
     paint ||= createPainter(ctx);
     if (status !== "paused" || restart) run = newFlight(depot.build());
     payout = null;
@@ -228,6 +265,7 @@ export function createNeonFrontierController() {
   function pause(focus) {
     if (status !== "playing") return;
     stop();
+    radio.stop();
     status = "paused";
     updatePanel(focus);
   }
@@ -239,6 +277,7 @@ export function createNeonFrontierController() {
 
   function openDepot(focus) {
     pause(false);
+    radio.stop();
     shell.hidden = true;
     depot.show(focus);
   }
@@ -300,6 +339,7 @@ export function createNeonFrontierController() {
       if (name !== "neon-frontier") {
         if (!active) return;
         active = false;
+        radio.stop();
         pause(false);
         depot.hide();
         shell.hidden = true;

@@ -1,4 +1,5 @@
 import {CHARACTERS,WEAPON_IDS,MAX_WEAPON_STAGE,MAPS} from './catalog.mjs';
+import {LAMP_COUNT} from './northern-line.mjs';
 import {normalizeTraining} from './training.mjs';
 const amount=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e8?n:0;
 export function normalizeMeta(value){
@@ -13,9 +14,12 @@ export function normalizeMeta(value){
   const clearedMaps=Array.isArray(value?.clearedMaps)?Object.keys(MAPS).filter(id=>value.clearedMaps.includes(id)):[];
   if(!clearedMaps.includes('garden'))clearedMaps.length=0;
   if(!clearedMaps.includes('quarry'))for(const id of ['crater','castle']){const index=clearedMaps.indexOf(id);if(index>=0)clearedMaps.splice(index,1);}
-  return {version:3,coins:amount(value?.coins),unlocked:[...unlocked],credited,weaponBest,clearedMaps,training:normalizeTraining(value?.training)};
+  const endings=clearedMaps.includes('castle')&&clearedMaps.includes('crater')&&Array.isArray(value?.endings)
+    ?['path','line'].filter(id=>value.endings.includes(id)):[];
+  return {version:3,endings,coins:amount(value?.coins),unlocked:[...unlocked],credited,weaponBest,clearedMaps,training:normalizeTraining(value?.training)};
 }
-export const mapAvailable=(meta,id)=>Object.hasOwn(MAPS,id)&&(id==='garden'||meta.clearedMaps.includes(['crater','castle'].includes(id)?'quarry':'garden'));
+const previous={quarry:'garden',castle:'quarry',crater:'castle'};
+export const mapAvailable=(meta,id)=>Object.hasOwn(MAPS,id)&&(id==='garden'||meta.clearedMaps.includes(previous[id]));
 export function characterRequirement(meta,id){
   const hero=Object.hasOwn(CHARACTERS,id)?CHARACTERS[id]:null;
   const best=hero?meta.weaponBest[hero.weapon]||0:0;
@@ -32,7 +36,18 @@ export function recordProgress(meta,run){
     const rank=run.masteredWeapons?.includes(id)?MAX_WEAPON_STAGE:run.upgrades?.[id]||run.archivedWeapons?.[id];
     if(Number.isInteger(rank)&&rank>0&&rank<=MAX_WEAPON_STAGE)meta.weaponBest[id]=Math.max(meta.weaponBest[id]||0,rank);
   }
-  if(run.status==='won'&&Object.hasOwn(MAPS,run.map)&&run.level>=MAPS[run.map].goal&&(!MAPS[run.map].bossGoal||run.endReason==='boss'&&run.arena?.phase==='complete'||['garden','quarry'].includes(run.map)&&run.legacyLevelWin===true&&run.endReason==='level'&&run.arena===null)&&mapAvailable(meta,run.map)&&!meta.clearedMaps.includes(run.map))meta.clearedMaps.push(run.map);
+  if(run.status!=='won'||!Object.hasOwn(MAPS,run.map)||!Number.isInteger(run.level)||run.level<MAPS[run.map].goal)return;
+  const legacyWin=['garden','quarry'].includes(run.map)&&run.legacyLevelWin===true&&run.endReason==='level'&&run.arena===null;
+  if(MAPS[run.map].bossGoal&&!legacyWin&&!(run.endReason==='boss'&&run.arena?.phase==='complete'))return;
+  // Old active Crater saves predate Castle. Keep their victory and wallet,
+  // but never use it to unlock chapter II or grant an unseen ending.
+  const available=mapAvailable(meta,run.map);
+  if(!available&&!(run.map==='crater'&&meta.clearedMaps.includes('quarry')))return;
+  if(!meta.clearedMaps.includes(run.map))meta.clearedMaps.push(run.map);
+  if(run.map==='crater'&&run.north&&available){
+    const ending=run.north.lit===LAMP_COUNT?'line':'path';
+    if(!meta.endings.includes(ending))meta.endings.push(ending);
+  }
 }
 // Credit a monotonically increasing run total once. Wallet and run are persisted
 // together by the UI; resume, autosave and result rendering cannot duplicate it.

@@ -2,9 +2,9 @@ import {
   CASES, HANGAR_KEY, LEGACY_RECORD, PARTS, PART_IDS, RANK_NAMES, SHIPS, STARTER,
   UPGRADE_IDS, UPGRADE_PRICES, acknowledgeCase, completeFlight, fitModule, openCase,
   restoreHangar, selectShip, shipStats, upgradeShip,
-} from "./economy.mjs?v=2";
-import { createCargoDialog, crateSvg, dockIcon } from "./cargo.mjs?v=3";
-import { moduleSvg, shipSvg } from "./ships.mjs?v=3";
+} from "./economy.mjs?v=3";
+import { createCargoDialog, crateSvg, dockIcon } from "./cargo.mjs?v=4";
+import { moduleSvg, shipSvg } from "./ships.mjs?v=4";
 import { cannonProfile } from "./guns.mjs?v=1";
 
 const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
@@ -45,9 +45,10 @@ function statList(stats) {
 function menu(profile, paused) {
   return `<div class="nf-hero">
     <div class="nf-hero-heading">
-      <p class="nf-code">ОРБИТАЛЬНЫЙ ДОК / 07</p>
+      <p class="nf-code">${profile.bestRescue === null ? "SOS / КОНВОЙ «ЗАРЯ»" :
+        profile.bestRescue === 3 ? "★ «ЗАРЯ» / ВСЕ ДОМА" : `«ЗАРЯ» / СПАСЕНО ${profile.bestRescue} ИЗ 3`}</p>
       <h1 tabindex="-1" class="nf-title">Неоновый <span>рубеж</span></h1>
-      <p class="nf-intro">Зачисти два сектора и вернись в док с добычей.</p>
+      <p class="nf-intro">У «Зари» отказали двигатели. Подбери по зелёной капсуле в каждом из трёх секторов.</p>
     </div>
     ${bay(profile.active, shipStats(profile).parts, { hero: true })}
     <div class="nf-hero-actions">
@@ -371,8 +372,8 @@ export function createDepot(mount, { launch, isPaused, exit, motion }) {
     back,
     get best() { return profile.best; },
     build: () => shipStats(profile),
-    async reward(score, amount) {
-      const error = await transact(next => completeFlight(next, score, amount));
+    async reward(score, amount, rescued) {
+      const error = await transact(next => completeFlight(next, score, amount, rescued));
       if (!error && !dock.hidden && !cargo.open) render();
       return !error;
     },

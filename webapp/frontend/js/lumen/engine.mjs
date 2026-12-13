@@ -4,6 +4,7 @@
  * its unique reward to win. Time only paces encounters.
  * Local results are entertainment data and never award campaign/server XP.
  */
+import {restoreLine,tendLine} from './northern-line.mjs';
 import {waveAt,xpForLevel,crystalLoot,crystalTier,creatureStats} from './progression.mjs';
 import {CHARACTERS,WEAPONS,WEAPON_IDS,BASE_WEAPON_IDS,HYBRIDS,ARTIFACTS,MAX_WEAPONS,MAX_ARTIFACTS,MAX_WEAPON_STAGE,ENEMIES,MAPS,RARITIES} from './catalog.mjs';
 import {updateWeapons,flameImpact} from './combat.mjs';
@@ -85,6 +86,7 @@ export function createRun({ seed = 0x1a71be, character = 'scout',runId,map='gard
     nextId: 1, remainder: 0, contactTimer:0, spawnTimer: 0.65, boltTimer: 0,
     pulseTimer: 0, orbitTimer: 0, orbitAngle: 0, pickupRadius: 58,
   };
+  if(state.map==='crater')state.north={lit:0,target:null};
   derived(state);state.player.hp=state.player.maxHp;
   state.nextUpgrade=upcomingUpgrade(state);
   return state;
@@ -536,6 +538,10 @@ function tick(state, input, dt) {
   if (state.status === 'lost') return;
   projectiles(state, dt);
   if (state.status === 'lost') return;
+  if(state.north){
+    const lamp=tendLine(state);
+    if(lamp)effect(state,'guardian',lamp.x,lamp.y,72,.65);
+  }
   if(!state.arena||state.arena.phase==='reward')collect(state, dt);
 }
 
@@ -695,6 +701,11 @@ export function restore(snapshot) {
       if (!Array.isArray(snapshot[collection]) || snapshot[collection].length > limit) return null;
     }
     const state = createRun({ seed: snapshot.seed, character: snapshot.character,runId:snapshot.runId,map:snapshot.map,training:snapshot.training });state.upgrades={};
+    if(own(snapshot,'north')){
+      if(snapshot.map!=='crater')return null;
+      state.north=restoreLine(snapshot.north,snapshot.level);
+      if(!state.north)return null;
+    }else delete state.north; // A pre-chapter-II Crater expedition remains the original adventure.
     const ultimate=restoreUltimate(snapshot.ultimate);
     if(!ultimate)return null;
     state.ultimate=ultimate;
