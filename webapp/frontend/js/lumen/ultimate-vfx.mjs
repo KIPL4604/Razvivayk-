@@ -88,7 +88,7 @@ export function drawUltimateScars(r,scars){
   c.save();
   for(const scar of scars){
     const [x,y]=r.at(scar.x,scar.y);
-    const profile=ULTIMATES[scar.character],size=profile.range*r.zoom;
+    const profile=ULTIMATES[scar.character],size=(scar.range??profile.range)*r.zoom;
     if(x<-size||y<-size||x>r.canvas.width+size||y>r.canvas.height+size)continue;
     if(profile.style==='hammer'){
       paint(c,'scar',x,y,size*1.35,size*.85,.67,Math.sin(scar.aim)*.24);
@@ -214,9 +214,10 @@ function drawHeroImpact(r,plan,x,y,radius,phase,reduced){
 export function drawUltimate(r,cinema){
   const {plan,t}=cinema,{profile,x,y,aim,character}=plan,c=r.ctx;
   const [px,py]=r.at(x,y);
+  const [impactX,impactY]=r.at(plan.impactX,plan.impactY);
   const reduced=r.media.matches||document.documentElement.dataset.menuMotion==='off';
   const build=clamp(t/ULTIMATE_IMPACT),after=clamp((t-ULTIMATE_IMPACT)/(ULTIMATE_DURATION-ULTIMATE_IMPACT));
-  const radius=Math.min(profile.range*r.zoom,r.canvas.width*.80);
+  const radius=Math.min(plan.effectRange*r.zoom,r.canvas.width*.80);
   const color=profile.color,dpr=r.dpr,wind=t<ULTIMATE_IMPACT,keeper=profile.style==='hammer';
   const jump=!reduced&&wind?Math.sin(Math.PI*build)*(keeper?108:casting[character]?.jump||0):0;
   c.save();c.fillStyle='#090713';c.globalAlpha=wind?.38*Math.sin(build*Math.PI*.85):.18*(1-after);
@@ -228,21 +229,25 @@ export function drawUltimate(r,cinema){
   }
   if(wind){
     if(keeper||!profile.width){
-      rim(c,px,py,radius*(.20+build*.55),radius*(.12+build*.27),color,2*dpr,keeper?.44+build*.19:.30);
+      rim(c,impactX,impactY,radius*(.20+build*.55),radius*(.12+build*.27),color,2*dpr,keeper?.44+build*.19:.30);
     }else{
       const line=radius*(.17+.54*build);
       stroke(c,[[px,py],[px+Math.cos(aim)*line,py+Math.sin(aim)*line]],1.25*dpr,color,build*.35);
     }
     if(!keeper)drawHeroFocus(r,character,px,py-jump*r.zoom,aim,build,after,wind,reduced,'charge');
   }else{
-    aura(c,px,py,radius*(.45+after*.44),color,(1-after)*(reduced?.30:keeper?.97:.58));
-    if(keeper)drawKeeperImpact(c,px,py,radius,after,reduced);
-    else drawHeroImpact(r,plan,px,py,radius,after,reduced);
-    if(!reduced&&!keeper&&!profile.width)trails(c,px,py,radius*(.54+after*.76),color,r.width<600?12:20,(1-after)*.55,dpr);
+    aura(c,impactX,impactY,radius*(.45+after*.44),color,(1-after)*(reduced?.30:keeper?.97:.58));
+    if(keeper)drawKeeperImpact(c,impactX,impactY,radius,after,reduced);
+    else drawHeroImpact(r,plan,impactX,impactY,radius,after,reduced);
+    if(!reduced&&!keeper&&!profile.width)trails(c,impactX,impactY,radius*(.54+after*.76),color,r.width<600?12:20,(1-after)*.55,dpr);
   }
+  const leap=keeper&&!reduced?(wind?clamp((build-.44)/.56)**2:1-clamp(after/.72)):0;
+  const heroX=x+(plan.impactX-x)*leap,heroY=y+(plan.impactY-y)*leap-jump;
   c.globalAlpha=1;
-  r.actor(character,wind&&build<.42?'idle':'attack',x,y-jump,wind?128:103,t,wind?.45:ULTIMATE_IMPACT,Math.cos(aim)<0);
-  if(keeper)drawKeeperHammer(c,r,px,py-jump*r.zoom,build,after,wind,reduced);
-  else drawHeroFocus(r,character,px,py-jump*r.zoom,aim,build,after,wind,reduced,'weapon');
+  r.actor(character,wind&&build<.42?'idle':'attack',heroX,heroY,wind?128:103,t,wind?.45:ULTIMATE_IMPACT,Math.cos(aim)<0);
+  if(keeper){
+    const [hammerX,hammerY]=reduced&&!wind?[impactX,impactY]:r.at(heroX,heroY);
+    drawKeeperHammer(c,r,hammerX,hammerY,build,after,wind,reduced);
+  }else drawHeroFocus(r,character,px,py-jump*r.zoom,aim,build,after,wind,reduced,'weapon');
   c.restore();
 }

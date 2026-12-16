@@ -13,7 +13,7 @@ const trooper=(id,x,y,hp=650,kind='palace-guard')=>({
   phase:0,hitFlash:0,guardianStage:0,fireTimer:3,elite:false,slowTime:0,actionTimer:0,
 });
 
-test('all twelve heroes have an individual cast, shape and fourfold native damage',()=>{
+test('all twelve heroes have an individual cast and focused damage',()=>{
   assert.deepEqual(Object.keys(ULTIMATES),Object.keys(CHARACTERS));
   assert.equal(new Set(Object.values(ULTIMATES).map(x=>x.style)).size,12);
   for(const [character,hero] of Object.entries(CHARACTERS)){
@@ -26,12 +26,55 @@ test('all twelve heroes have an individual cast, shape and fourfold native damag
     assert(scene.lines.some(line=>line.speaker==='Дворцовый страж'));
     assert.equal(scene.lines.at(-1).emotion,'anger');
     assert(releaseUltimate(s));
-    assert.equal(s.enemies.find(enemy=>enemy.id===1)?.hp??0,Math.max(0,650-weaponStats(hero.weapon,1).damage*4));
+    assert.equal(s.enemies.find(enemy=>enemy.id===1)?.hp??0,Math.max(0,650-weaponStats(hero.weapon,1).damage*6));
     assert.equal(s.enemies.find(enemy=>enemy.id===2).hp,650);
     assert.equal(s.ultimate.charge,0);
     assert.equal(releaseUltimate(s),null);
     assert.deepEqual(restore(serialize(s))?.ultimate,s.ultimate);
   }
+});
+
+test('a nearby boss takes the full focus while the aimed ray hits enemies on the same line',()=>{
+  const s=createRun({map:'castle',character:'scout'});
+  s.ultimate.charge=100;
+  const nearest=trooper(1,0,-30);
+  const elite={...trooper(2,-100,0,4900),elite:true};
+  const boss=trooper(3,240,0,4500,'arena-boss');
+  const onLine=trooper(4,140,0);
+  const outside=trooper(5,-720,0,9600,'arena-boss');
+  s.enemies=[nearest,elite,boss,onLine,outside];
+  s.nextId=6;s.arena={phase:'fighting'};
+  const plan=planUltimate(s);
+  assert.equal(plan.targetId,boss.id);
+  assert.equal(plan.aim,0);
+  releaseUltimate(s,plan);
+  const base=weaponStats('spark',1).damage;
+  assert.equal(boss.hp,4500-base*6);
+  assert.equal(onLine.hp,650-base*4);
+  assert.equal(elite.hp,4900);
+  assert.equal(outside.hp,9600);
+  assert.equal(releaseUltimate(s,plan),null);
+});
+
+test('a ground strike targets the larger group and grants the toughest mob the focus bonus',()=>{
+  const s=createRun({map:'castle',character:'keeper'});
+  s.ultimate.charge=100;
+  const nearest=trooper(1,-60,0);
+  const middle=trooper(2,285,0,2000);
+  const upper=trooper(3,285,-40);
+  const lower=trooper(4,285,40);
+  const outside=trooper(5,-650,0,6000,'guardian');
+  s.enemies=[nearest,middle,upper,lower,outside];s.nextId=6;
+  const plan=releaseUltimate(s);
+  assert.equal(plan.targetId,middle.id);
+  assert.equal(plan.impactX,285);
+  const base=weaponStats('pulse',1).damage;
+  assert.equal(middle.hp,2000-base*6);
+  assert.equal(upper.hp,650-base*4);
+  assert.equal(lower.hp,650-base*4);
+  assert.equal(nearest.hp,650);
+  assert.equal(outside.hp,6000);
+  assert.deepEqual(s.ultimate.scars[0],{x:285,y:0,aim:0,character:'keeper',range:plan.effectRange});
 });
 
 test('charge stops without a nearby threat, survives a reload, and leaves bounded scars',()=>{
@@ -43,6 +86,7 @@ test('charge stops without a nearby threat, survives a reload, and leaves bounde
   assert(Math.abs(s.ultimate.charge-.75)<1e-8);
   const restored=restore(serialize(s));
   assert.equal(restored.ultimate.charge,s.ultimate.charge);
+  s.enemies=[];
   for(let n=0;n<6;n++){
     s.player.y=n*110;s.ultimate.charge=ULTIMATE_MAX;
     assert(releaseUltimate(s));

@@ -13,7 +13,7 @@ import {startArena,updateArena,enforceArenaBoundary,bossDeath,markArenaChestOpen
 import {BOSS_IMPACTS,GARDEN_GUARDIANS,updateBossAttacks,validateBossFields} from './bosses.mjs';
 import {arenaCover,gardenFinalReady,strikeArenaCover} from './arena-cover.mjs';
 import {CASTLE,CASTLE_TROOP_LIMIT,createCastle,castleLayout,ensureCastleExit,breakCastleDoor,updateCastleGoal,castleColliders,constrainCastleEntity,moveCastleCreature,validateCastle,castleCreatureStats,updateCastleEnemy,castleWave,isCastleTroop,isHallSentry} from './castle.mjs';
-import {chargeUltimate,insideUltimate,newUltimate,planUltimate,restoreUltimate,ultimateDamage,ULTIMATE_MAX} from './ultimate.mjs';
+import {chargeUltimate,insideUltimate,newUltimate,planUltimate,restoreUltimate,ultimateDamage,ultimateReady,ULTIMATE_MAX} from './ultimate.mjs';
 
 export const DURATION = 480; // Historical benchmark for older harnesses; no time limit.
 export const LIMITS = Object.freeze({ enemies: 240, projectiles: 100, gems: 220, effects: 80, zones:24, chests:12 });
@@ -584,18 +584,18 @@ export function chooseUpgrade(state, id) {
 
 // JSON round-trip intentionally removes aliases: the caller cannot mutate a running
 // game through a save object. restore() whitelists all fields before using them.
-export function releaseUltimate(state){
-  const plan=planUltimate(state);
-  if(!plan)return null;
+export function releaseUltimate(state,plan=planUltimate(state)){
+  if(!plan||!ultimateReady(state))return null;
   const {ultimate,player}=state,damage=ultimateDamage(state);
   ultimate.charge=0;ultimate.casts++;
-  ultimate.scars.push({x:plan.x,y:plan.y,aim:plan.aim,character:plan.character});
+  ultimate.scars.push({x:plan.impactX,y:plan.impactY,aim:plan.aim,character:plan.character,range:plan.effectRange});
   if(ultimate.scars.length>4)ultimate.scars.shift();
   player.invulnerable=Math.max(player.invulnerable,.6);
   state.projectiles=state.projectiles.filter(shot=>!shot.hostile||!insideUltimate(plan,shot));
   const targets=state.enemies.filter(enemy=>enemy.kind!=='arena-tick'&&insideUltimate(plan,enemy));
-  for(const enemy of targets)if(enemy.kind!=='arena-boss')hit(state,enemy,damage,105);
-  for(const enemy of targets)if(enemy.kind==='arena-boss')hit(state,enemy,damage);
+  const damageFor=enemy=>enemy.id===plan.targetId?damage*1.5:damage;
+  for(const enemy of targets)if(enemy.kind!=='arena-boss')hit(state,enemy,damageFor(enemy),105);
+  for(const enemy of targets)if(enemy.kind==='arena-boss')hit(state,enemy,damageFor(enemy));
   state.enemies=state.enemies.filter(enemy=>enemy.hp>0);
   return plan;
 }

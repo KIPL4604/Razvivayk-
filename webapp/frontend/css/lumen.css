@@ -329,13 +329,11 @@ html.lumen-active,html.lumen-active body{overflow:hidden;overscroll-behavior:non
   font: 500 14px/1 LumenSquare,monospace;
   touch-action: manipulation;
 }
-.lumen-ultimate-control i {
-  inline-size: 15px;
-  block-size: 15px;
-  transform: rotate(45deg);
-  border: 1px solid #e8bb7b;
-  box-shadow: inset 0 0 0 3px #20131e;
-  background: #e8bb7b;
+.lumen-ultimate-control > .lumen-pixel-icon {
+  width: 19px;
+  height: 19px;
+  background-size: 304px 19px;
+  background-position: calc(var(--icon) * -19px) 0;
 }
 .lumen-ultimate-control small { font: 400 12px/1.1 system-ui,sans-serif; text-align: end; color:#e7d2ad; }
 .lumen-ultimate-control kbd { color:#e2c89c; font: 500 12px/1 ui-monospace,monospace; }
@@ -366,14 +364,50 @@ html.lumen-active,html.lumen-active body{overflow:hidden;overscroll-behavior:non
 .lumen-ultimate-title[hidden] { display:none; }
 #lumenGameMount[data-ultimate] :is(.lumen-hud,.lumen-xp,.lumen-wave,.lumen-bottom,.lumen-boss-hud) { opacity:.25; }
 #lumenGameMount[inert] .lumen-ultimate-control { visibility:hidden; }
-@media(pointer:coarse) {
-  .lumen-ultimate-control kbd { display:none; }
+@media (max-width: 700px), (pointer: coarse) {
+  .lumen-ultimate-control {
+    --ultimate-ring: #efb969;
+    --ultimate-track: #51403c;
+    bottom: max(112px, calc(var(--lumen-safe-bottom, 0px) + 109px), calc(env(safe-area-inset-bottom) + 109px));
+    right: max(14px, calc(var(--lumen-safe-right, 0px) + 10px), calc(env(safe-area-inset-right) + 10px));
+    width: 64px;
+    height: 64px;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: 1fr;
+    grid-template-rows: 28px 15px;
+    place-content: center;
+    justify-items: center;
+    gap: 3px;
+    padding: 0;
+    border: 3px solid transparent;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse at 50% 25%, #492c30, #1d1421 78%) padding-box,
+      conic-gradient(var(--ultimate-ring) var(--ultimate-fill, 0%), var(--ultimate-track) 0) border-box;
+    box-shadow: 0 2px 6px #0f0811b5;
+  }
+  .lumen-ultimate-control > .lumen-pixel-icon {
+    width: 28px;
+    height: 28px;
+    background-size: 448px 28px;
+    background-position: calc(var(--icon) * -28px) 0;
+    filter: sepia(.65) saturate(1.3);
+  }
+  .lumen-ultimate-control .lumen-ultimate-label { display: none; }
+  .lumen-ultimate-control small { font-size: 14px; font-weight: 650; color: #fff1d2; }
+  .lumen-ultimate-control[data-ready=true] {
+    --ultimate-ring: #ffe0a2;
+    border-color: transparent;
+    background:
+      radial-gradient(ellipse at 50% 25%, #81543d, #402626 82%) padding-box,
+      conic-gradient(var(--ultimate-ring) 100%, var(--ultimate-ring) 0) border-box;
+    box-shadow: 0 0 14px #f6a75072, inset 0 0 8px #f6bf7c40;
+  }
+  .lumen-ultimate-control[data-ready=true]:active { box-shadow: inset 0 0 14px #2b1824; }
 }
-@media(max-width:540px) {
-  .lumen-ultimate-control { bottom:max(102px,calc(100px + var(--lumen-safe-bottom,0px))); right:max(14px,var(--lumen-safe-right,0px)); }
-}
-@media(max-height:500px) and (min-width:541px) {
-  .lumen-ultimate-control { bottom:76px; }
+@media (max-height: 500px) and (min-width: 541px) {
+  .lumen-ultimate-control { bottom: max(76px, calc(var(--lumen-safe-bottom, 0px) + 68px)); }
 }
 .lumen-kit-count{font:14px LumenSquare,monospace;color:#d9dfdc;align-self:center;min-width:24px}
 .lumen-slot-caption{max-width:calc(100% + 4px);font-size:14px}

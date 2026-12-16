@@ -30,23 +30,48 @@ export function ultimateReady(state){
   return state?.status==='playing'&&state.ultimate.charge>=ULTIMATE_MAX&&(!state.arena||state.arena.phase==='fighting');
 }
 
+function distanceSquared(a,b){return (a.x-b.x)**2+(a.y-b.y)**2;}
+const priority=enemy=>enemy.kind==='arena-boss'?3:enemy.kind==='guardian'?2:enemy.elite?1:0;
+
 export function planUltimate(state){
   if(!ultimateReady(state))return null;
   const {character,player}=state,profile=ULTIMATES[character];
-  const candidates=state.enemies.filter(vulnerable).sort((a,b)=>
-    Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));
-  const first=candidates[0],inRange=first&&Math.hypot(first.x-player.x,first.y-player.y)<=profile.range+first.radius;
-  const aim=inRange?Math.atan2(first.y-player.y,first.x-player.x):Math.atan2(player.facingY,player.facingX);
-  const witness=candidates.find(enemy=>enemy.kind!=='castle-door'&&Math.hypot(enemy.x-player.x,enemy.y-player.y)<580);
-  return {x:player.x,y:player.y,aim,character,profile,witness};
+  const threats=state.enemies.filter(vulnerable);
+  const candidates=threats.filter(enemy=>distanceSquared(enemy,player)<=(profile.range+(enemy.radius??0))**2);
+  const plan={x:player.x,y:player.y,aim:Math.atan2(player.facingY,player.facingX),character,profile,
+    impactX:player.x,impactY:player.y,effectRange:profile.range};
+  const aimAt=enemy=>({...plan,aim:Math.atan2(enemy.y-player.y,enemy.x-player.x),
+    targetId:enemy.id,...(profile.width?{}:{impactX:enemy.x,impactY:enemy.y,effectRange:Math.round(profile.range*.72)})});
+  const byStrength=(a,b)=>priority(b)-priority(a)||(b.maxHp??b.hp)-(a.maxHp??a.hp)||
+    b.hp-a.hp||distanceSquared(a,player)-distanceSquared(b,player)||a.id-b.id;
+  const enemies=candidates.filter(enemy=>enemy.kind!=='castle-door').sort(byStrength);
+  let target=enemies[0]??candidates[0];
+  // Bosses and elites get the focus. For ordinary enemies, seek the largest group the strike can reach.
+  if(enemies.length>1&&!priority(target)){
+    let bestCount=0;
+    const group=profile.width?enemies:threats.filter(enemy=>enemy.kind!=='castle-door');
+    for(const enemy of enemies){
+      const aimed=aimAt(enemy);
+      const count=group.reduce((total,mob)=>total+Number(insideUltimate(aimed,mob)),0);
+      if(count>bestCount){target=enemy;bestCount=count;}
+    }
+  }
+  const witness=target&&target.kind!=='castle-door'?target:threats
+    .filter(enemy=>enemy.kind!=='castle-door'&&distanceSquared(enemy,player)<580**2)
+    .sort((a,b)=>distanceSquared(a,player)-distanceSquared(b,player)||a.id-b.id)[0];
+  return {...(target?aimAt(target):plan),witness};
 }
 
 export function insideUltimate(plan,target){
-  const dx=target.x-plan.x,dy=target.y-plan.y,extra=target.radius??0;
-  if(Math.hypot(dx,dy)>plan.profile.range+extra)return false;
-  if(!plan.profile.width)return true;
+  const extra=target.radius??0;
+  if(!plan.profile.width){
+    const dx=target.x-plan.impactX,dy=target.y-plan.impactY;
+    return dx*dx+dy*dy<=(plan.effectRange+extra)**2;
+  }
+  const dx=target.x-plan.x,dy=target.y-plan.y;
+  if(dx*dx+dy*dy>(plan.effectRange+extra)**2)return false;
   const x=Math.cos(plan.aim),y=Math.sin(plan.aim),along=dx*x+dy*y;
-  const width=plan.profile.style==='fan'?Math.max(28,along/plan.profile.range*plan.profile.width):plan.profile.width*.5;
+  const width=plan.profile.style==='fan'?Math.max(28,along/plan.effectRange*plan.profile.width):plan.profile.width*.5;
   return along>=-extra-18&&Math.abs(dx*y-dy*x)<=width+extra;
 }
 
@@ -62,8 +87,9 @@ export function restoreUltimate(value){
   const bounded=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
   if(!value||!bounded(value.charge,0,ULTIMATE_MAX)||!Number.isInteger(value.casts)||!bounded(value.casts,0,1e6)||
     !Array.isArray(value.scars)||value.scars.length>4)return null;
-  if(value.scars.some(s=>!s||!Object.hasOwn(ULTIMATES,s.character)||!bounded(s.x,-1e7,1e7)||!bounded(s.y,-1e7,1e7)||!bounded(s.aim,-Math.PI,Math.PI)))return null;
-  return {charge:value.charge,casts:value.casts,scars:value.scars.map(s=>({x:s.x,y:s.y,aim:s.aim,character:s.character}))};
+  if(value.scars.some(s=>!s||!Object.hasOwn(ULTIMATES,s.character)||!bounded(s.x,-1e7,1e7)||!bounded(s.y,-1e7,1e7)||!bounded(s.aim,-Math.PI,Math.PI)||
+    s.range!==undefined&&!bounded(s.range,1,ULTIMATES[s.character].range)))return null;
+  return {charge:value.charge,casts:value.casts,scars:value.scars.map(s=>({x:s.x,y:s.y,aim:s.aim,character:s.character,...(s.range===undefined?{}:{range:s.range})}))};
 }
 
 const mobs={
