@@ -33,7 +33,7 @@ async(page)=>{
   await p.locator('[data-lumen-action="open"]').click();
   if(mode==='normal'){await p.locator('.lumen-title-nav [data-lumen-value="play"]').click();await p.locator('[data-lumen-action="start"]').click();}
   else await p.locator('[data-lumen-action="resume"]').click();
-  await p.locator('#lumenStory:not([hidden])').waitFor();
+  if(mode==='normal')await p.locator('#lumenStory:not([hidden])').waitFor();
  }
  async function skip(){await p.locator('#lumenStory [data-story-action="skip"]').click();}
  try{
@@ -46,27 +46,27 @@ async(page)=>{
   results.push('native touch and keyboard reveal/advance, skip, real game, pause and exit');
 
   for(const map of ['garden','quarry','castle']){
-   await setup(map,'boss');await skip();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
+   await setup(map,'boss');await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
    await p.locator('#lumenStory[data-phase="dialogue"]:not([hidden])').waitFor();
    const title=await p.locator('#lumenStoryTitle').innerText(),before=await p.locator('#lumenTimer').innerText(),hp=await p.locator('#lumenHealth').innerText();
    await p.waitForTimeout(400);assert(await p.locator('#lumenTimer').innerText()===before,'simulation clock runs under boss dialogue');assert(await p.locator('#lumenHealth').innerText()===hp,'health changed under dialogue');
    await p.locator('[data-story-action="advance"]').click();await p.screenshot({path:out+'/iteration2-'+map+'-before-boss-375.png'});
    await skip();await p.waitForTimeout(950);await p.screenshot({path:out+'/iteration2-'+map+'-arena-375.png'});await p.keyboard.press('Escape');
    const seen=await p.evaluate(()=>saved.lumen.story.seen);assert(seen.some(id=>id.startsWith('boss:')),'boss scene acknowledgement was not saved');
-   await p.reload();await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await skip();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
+   await p.reload();await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
    await p.waitForTimeout(150);assert(await p.locator('#lumenStory').isHidden(),'acknowledged boss dialogue repeats after reload');await p.keyboard.press('Escape');
    results.push({map,title,paused:true,reloadWithoutRepeat:true});
   }
 
   for(const stage of [1,2]){
-    await setup('quarry','guardian-'+stage);await skip();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
+    await setup('quarry','guardian-'+stage);await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
     await p.locator('#lumenStory:not([hidden])').waitFor();
     const title=await p.locator('#lumenStoryTitle').innerText();assert(title===(stage===1?'Буровой голем':'Резонатор глубин'),'wrong quarry guardian');
     await p.locator('[data-story-action="advance"]').click();await p.screenshot({path:out+'/iteration2-quarry-guardian-'+stage+'-375.png'});await skip();await p.keyboard.press('Escape');
     results.push({quarryGuardian:stage,title});
   }
 
-  await setup('garden','reward');await skip();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
+  await setup('garden','reward');await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
   await p.locator('#lumenStoryTitle').filter({hasText:'Дорога продолжается'}).waitFor();
   assert(await p.evaluate(()=>saved.lumen.stats.wins===1),'victory must be recorded before epilogue finishes');
   await p.evaluate(()=>showScreen('home'));assert(await p.evaluate(()=>saved.lumen.stats.wins===1&&saved.lumen.run===null),'external navigation lost terminal statistics');

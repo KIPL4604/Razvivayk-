@@ -21,6 +21,7 @@ const LEVEL_FILES = [
 ];
 
 const STARTING_LIVES = 3;
+const classicTouchLayout = matchMedia('(max-width: 840px), (pointer: coarse)');
 
 export class Game {
   /** @param {CanvasRenderingContext2D} ctx */
@@ -39,6 +40,13 @@ export class Game {
     this._deathTimer  = 0;
     this._completeTimer = 0;
     this._victory = false;
+  }
+
+  get touchActionLabel() {
+    if (this._state === 'paused') return 'Продолжить';
+    if (this._state === 'levelComplete') return 'Дальше';
+    if (this._state === 'gameOver' || (this._state === 'dead' && !this._lives)) return 'Играть снова';
+    return '';
   }
 
   // ---------------------------------------------------------------------------
@@ -439,7 +447,7 @@ export class Game {
   _drawPauseOverlay(ctx) {
     this._dimOverlay(ctx);
     this._centreText(ctx, 'ПАУЗА', CANVAS_H / 2 - 20, PALETTE[COL.GOLD], '28px');
-    this._centreText(ctx, 'Нажми P или Enter, чтобы продолжить', CANVAS_H / 2 + 20, PALETTE[COL.PALE], '16px');
+    if (!classicTouchLayout.matches) this._centreText(ctx, 'Нажми P или Enter, чтобы продолжить', CANVAS_H / 2 + 20, PALETTE[COL.PALE], '16px');
   }
 
   _drawDeadOverlay(ctx) {
@@ -448,15 +456,15 @@ export class Game {
                      CANVAS_H / 2 - 20, PALETTE[COL.RED], '28px');
     this._centreText(ctx,
       this._lives > 0
-        ? `Осталось жизней: ${this._lives} · Enter — ещё раз`
-        : 'Enter — начать сначала',
+        ? `Осталось жизней: ${this._lives}${classicTouchLayout.matches ? '' : ' · Enter — ещё раз'}`
+        : classicTouchLayout.matches ? '' : 'Enter — начать сначала',
       CANVAS_H / 2 + 20, PALETTE[COL.PALE], '14px');
   }
 
   _drawCompleteOverlay(ctx) {
     this._dimOverlay(ctx);
     this._centreText(ctx, 'УРОВЕНЬ ПРОЙДЕН!', CANVAS_H / 2 - 20, PALETTE[COL.MINT], '28px');
-    this._centreText(ctx, `Очки: ${this._score} · Enter — дальше`,
+    this._centreText(ctx, `Очки: ${this._score}${classicTouchLayout.matches ? '' : ' · Enter — дальше'}`,
                      CANVAS_H / 2 + 20, PALETTE[COL.PALE], '14px');
   }
 
@@ -469,7 +477,7 @@ export class Game {
       this._centreText(ctx, 'ИГРА ОКОНЧЕНА', CANVAS_H / 2 - 40, PALETTE[COL.RED], '32px');
       this._centreText(ctx, `Счёт: ${this._score}`, CANVAS_H / 2, PALETTE[COL.PALE], '20px');
     }
-    this._centreText(ctx, 'Enter — сыграть ещё раз', CANVAS_H / 2 + 40, PALETTE[COL.GREY], '16px');
+    if (!classicTouchLayout.matches) this._centreText(ctx, 'Enter — сыграть ещё раз', CANVAS_H / 2 + 40, PALETTE[COL.GREY], '16px');
   }
 
   // ---------------------------------------------------------------------------

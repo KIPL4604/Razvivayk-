@@ -239,14 +239,14 @@ html[data-lumen-title-motion=off] .lumen-title-frame lumen-title-motion{display:
   line-height: 1.25;
 }
 .lumen-world-list button i { width: 7px; height: 7px; rotate: 45deg; background: var(--world-color); }
-.lumen-world-list button:disabled { opacity: 1; color: var(--muted); }
+.lumen-menu-content .lumen-world-list button:disabled { opacity: 1; color: var(--muted); }
 .lumen-world-list button:disabled i { background: currentColor; }
 .lumen-world-list button[aria-pressed=true] {
   background: var(--selection);
   box-shadow: inset 3px 0 var(--picker-accent);
 }
 .lumen-world-list button:enabled:hover { background: var(--surface-raised); }
-.lumen-world-list small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.lumen-world-list small { display: block; margin-top: 3px; color: var(--text); font-size: 12px; }
 .lumen-world-hero { display: flex; gap: 4px; align-items: center; justify-content: space-between; }
 .lumen-world-hero strong { flex: 1; font-size: 14px; font-weight: 500; }
 .lumen-world-hero .lumen-inline-button { padding-inline: 8px; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; }

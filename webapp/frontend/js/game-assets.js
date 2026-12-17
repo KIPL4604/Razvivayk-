@@ -113,7 +113,7 @@ const ChessMode = {
   invalidateCloud() { GameAssets.controller("chess")?.invalidateCloud(); },
   resume() { return GameAssets.enter("chess", () => GameAssets.controller("chess").resume()); },
   click(target) {
-    if (!target.dataset.chessAction && !target.hasAttribute("data-chess-promote")) return false;
+    if (!target.matches("[data-chess-action], [data-chess-square], [data-chess-promote]")) return false;
     GameAssets.enter("chess", () => GameAssets.controller("chess").click(target));
     return true;
   },

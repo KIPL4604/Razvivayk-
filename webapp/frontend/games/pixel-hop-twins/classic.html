@@ -8,7 +8,17 @@
 </head>
 <body>
   <div id="container">
-    <canvas id="gameCanvas" tabindex="0" aria-label="Игровое поле Pixel Hop Twins"></canvas>
+    <div class="classic-field">
+      <canvas id="gameCanvas" tabindex="0" aria-label="Игровое поле Pixel Hop Twins"></canvas>
+    </div>
+    <div class="classic-touch" hidden role="group" aria-label="Сенсорное управление">
+      <div class="classic-pad">
+        <button type="button" data-touch-key="TouchLeft" aria-label="Двигаться влево">←</button>
+        <button type="button" data-touch-key="TouchRight" aria-label="Двигаться вправо">→</button>
+        <button type="button" data-touch-key="TouchJump">Прыжок</button>
+      </div>
+      <button type="button" class="classic-action" hidden></button>
+    </div>
   </div>
   <script type="module" src="src/main.js"></script>
 </body>

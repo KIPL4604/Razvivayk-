@@ -64,8 +64,8 @@
 .chess-square.last-move.light { background:#E8DDB6; }
 .chess-square.last-move.dark { background:#BCBB9E; }
 .chess-square.selected { background:#85A7EE!important; box-shadow:inset 0 0 0 3px #3567DC; z-index:1; }
-.chess-square.legal-target:after { content:""; position:absolute; width:25%; height:25%; border-radius:50%; background:#2E4E83; opacity:.38; pointer-events:none; }
-.chess-square.legal-target:has(.chess-piece):after { width:88%; height:88%; border:4px solid #2E4E83; background:transparent; opacity:.55; }
+.chess-square.legal-target:after { content:""; position:absolute; width:25%; height:25%; border-radius:50%; background:#2E4E83; opacity:.9; pointer-events:none; }
+.chess-square.legal-target:has(.chess-piece):after { width:88%; height:88%; border:4px solid #2E4E83; background:transparent; }
 .chess-square.king-in-check { background:#F2A8B1!important; }
 .chess-square:focus-visible { outline:3px solid #183A80; outline-offset:-3px; z-index:2; }
 .rank-coordinate,.file-coordinate { position:absolute; font-weight:650; font-size:8px; line-height:1; color:#344D74; pointer-events:none; }

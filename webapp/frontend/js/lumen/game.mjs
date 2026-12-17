@@ -214,7 +214,7 @@ export function createGame(context) {
     const world=restored?.map||map,selected=restored?.character||character,ticket=++sceneTicket;
     const garden=world==='garden',late=Boolean(restored&&(restored.time>=120||restored.arena||restored.enemies.some(enemy=>['guardian','arena-boss'].includes(enemy.kind))));
     waitingForStart=true;clearInput();preview?.destroy();preview=null;
-    const scene=worldScene(world,'intro',restored?restored.north??null:undefined),progress=worldLoadProgress();
+    const scene=restored?null:worldScene(world,'intro'),progress=worldLoadProgress();
     const read=()=>progress.read(navigator.onLine!==false);
     let attempt=0;
     story.wait(cancelLaunch);
@@ -226,7 +226,7 @@ export function createGame(context) {
       };
       return Promise.all([
         loadArt({map:world,character:selected,phase:garden?(late?'complete':'opening'):undefined,onProgress:value=>report('world',value)}),
-        preloadScene(scene,selected,value=>report('scene',value),{previewLandscape:garden})
+        ...(scene?[preloadScene(scene,selected,value=>report('scene',value),{previewLandscape:garden})]:[])
       ]).then(value=>({value}),error=>({error}));
     };
     const finish=async result=>{
@@ -239,11 +239,12 @@ export function createGame(context) {
         story.failure(()=>retryLaunch?.());return;
       }
       const run=restored||createRun({training:record().meta.training,seed:crypto.getRandomValues(new Uint32Array(1))[0],character:selected,map:world,runId:crypto.randomUUID()});
-      const dialogue=story.play(scene,{hero:CHARACTERS[selected].name,heroId:selected,hold:true,onCancel:cancelLaunch,previewLandscape:garden});
       void prefetchWeaponChoices(upcomingUpgrade(run)?.choices||[]);
-      const proceed=await dialogue;
-      if(ticket!==sceneTicket||screen!=='lumen')return;
-      if(!proceed){cancelLaunch();return;}
+      if(scene){
+        const proceed=await story.play(scene,{hero:CHARACTERS[selected].name,heroId:selected,hold:true,onCancel:cancelLaunch,previewLandscape:garden});
+        if(ticket!==sceneTicket||screen!=='lumen')return;
+        if(!proceed){cancelLaunch();return;}
+      }
       story.close();waitingForStart=false;
       state=run;
       art=result.value[0];readyArt.add(world+':'+selected);
@@ -277,10 +278,10 @@ export function createGame(context) {
     gameMount.dataset.guidance=String(guidance);
     $('#lumenKills').textContent=state.kills;
     const weapons=WEAPON_IDS.filter(id=>state.upgrades[id]),dock=$('#lumenWeapons'),dockKey=weapons.map(id=>`${id}:${state.upgrades[id]}`).join(':');
-    if(dock.dataset.key!==dockKey){dock.dataset.key=dockKey;dock.innerHTML=`<span class="lumen-kit-count" aria-label="Оружие ${weapons.length} из ${MAX_WEAPONS}">${weapons.length}/${MAX_WEAPONS}</span>`+weapons.map(id=>`<span class="lumen-slot ${WEAPONS[id].className}" data-rarity="${WEAPONS[id].rarity}" style="--weapon-color:${weaponRarity(id).color}" title="${weaponRarity(id).title} · ${WEAPONS[id].title}: ${WEAPONS[id].verb}">${pixelIcon(id)}<small>${state.upgrades[id]}</small><span class="lumen-slot-caption">${WEAPONS[id].short}</span><span class="sr-only">${weaponRarity(id).title} · ${WEAPONS[id].title}: стадия ${state.upgrades[id]}</span></span>`).join('');}
+    if(dock.dataset.key!==dockKey){dock.dataset.key=dockKey;dock.innerHTML=`<span class="lumen-kit-count"><small>Оружие</small>${weapons.length}/${MAX_WEAPONS}</span>`+weapons.map(id=>`<span class="lumen-slot ${WEAPONS[id].className}" data-rarity="${WEAPONS[id].rarity}" style="--weapon-color:${weaponRarity(id).color}" title="${weaponRarity(id).title} · ${WEAPONS[id].title}: ${WEAPONS[id].verb}">${pixelIcon(id)}<small>${state.upgrades[id]}</small><span class="lumen-slot-caption">${WEAPONS[id].short}</span><span class="sr-only">${weaponRarity(id).title} · ${WEAPONS[id].title}: стадия ${state.upgrades[id]}</span></span>`).join('');}
     const relicDock=$('#lumenArtifacts'),relics=Object.keys(ARTIFACTS).filter(id=>state.upgrades[id]),shield=state.upgrades.laurel?`Лавр: ${state.relicState.shield}/${state.upgrades.laurel}${state.relicState.recharge?` · ${Math.ceil(state.relicState.recharge)}с`:''}`:'',relicKey=relics.map(id=>id+state.upgrades[id]).join(':')+shield;
     relicDock.hidden=false;
-    if(relicDock.dataset.key!==relicKey){relicDock.dataset.key=relicKey;relicDock.innerHTML=`<span class="lumen-relic-label" aria-label="Артефакты ${relics.length} из ${MAX_ARTIFACTS}">${relics.length}/${MAX_ARTIFACTS}</span>${relics.map(id=>`<span class="lumen-relic-slot" role="img" aria-label="${ARTIFACTS[id].title}, ранг ${state.upgrades[id]}. ${ARTIFACTS[id].description}" title="${ARTIFACTS[id].title} · ${state.upgrades[id]}/3" style="--weapon-color:${ARTIFACTS[id].color}">${pixelIcon(id)}<small>${roman[state.upgrades[id]]}</small></span>`).join('')}${shield?`<span class="lumen-shield-count">${shield}</span>`:''}`;}
+    if(relicDock.dataset.key!==relicKey){relicDock.dataset.key=relicKey;relicDock.innerHTML=`<span class="lumen-relic-label">Артефакты ${relics.length}/${MAX_ARTIFACTS}</span>${relics.map(id=>`<span class="lumen-relic-slot" role="img" aria-label="${ARTIFACTS[id].title}, ранг ${state.upgrades[id]}. ${ARTIFACTS[id].description}" title="${ARTIFACTS[id].title} · ${state.upgrades[id]}/3" style="--weapon-color:${ARTIFACTS[id].color}">${pixelIcon(id)}<small>${roman[state.upgrades[id]]}</small></span>`).join('')}${shield?`<span class="lumen-shield-count">${shield}</span>`:''}`;}
     $('#lumenCoins').textContent=state.coinsEarned;
     const loot=state.lootLog.at(-1),notice=$('#lumenLoot');notice.hidden=!loot||state.time-loot.time>3;
     if(loot&&notice.dataset.id!==String(loot.id)){notice.dataset.id=loot.id;notice.innerHTML=`${pixelIcon(loot.weapon||'coin')}<span>${state.arena?.rewardId===loot.id?'Сокровищница · ':''}+${loot.coins} монет${loot.weapon?` · ${WEAPONS[loot.weapon].short} ${roman[loot.stage]}`:''}</span>`;$('#lumenAnnouncement').textContent=notice.textContent;}

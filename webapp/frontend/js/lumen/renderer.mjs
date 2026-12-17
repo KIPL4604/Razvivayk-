@@ -582,6 +582,12 @@ export class Renderer {
     }
     if(!preview&&!cinema){
       if(this.map==='castle')this.castleView.guide(this,state);
+      if(this.map==='garden'){
+        const [x,y]=this.at(p.x,p.y+5),radius=18*z;
+        c.save();c.beginPath();c.ellipse(x,y,radius,radius*.42,0,0,TAU);
+        c.strokeStyle='#101b21';c.lineWidth=Math.max(3,4*z);c.stroke();
+        c.strokeStyle='#e7e6ac';c.lineWidth=Math.max(1.5,2*z);c.stroke();c.restore();
+      }
       // Keep the essential hit cue and local HP readable even in dense combat.
       if(cue.flash>0){
         c.save();c.globalAlpha=cue.flash*.85;

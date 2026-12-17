@@ -14,7 +14,7 @@ async(page)=>{
     saved.lumen={meta:normalizeMeta({}),selection:{map:'garden',character:'scout'},run:engine.serialize(run)};
     return {plan:engine.upcomingUpgrade(run),weaponIds:Object.keys(WEAPONS)};
    });
-   await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('#lumenStory:not([hidden])').waitFor();await p.locator('[data-story-action="skip"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
+   await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
    const promised=setup.plan.choices.filter(id=>setup.weaponIds.includes(id));
    await p.waitForFunction(ids=>ids.every(id=>document.documentElement.style.getPropertyValue('--lumen-weapon-'+id)),promised);
    await p.waitForTimeout(250);assert((await p.locator('#lumenTimer').innerText())!=='00:00'||await p.locator('#lumenLevel').innerText()==='Уровень 1 / 30','game must remain active during prefetch');
@@ -27,7 +27,7 @@ async(page)=>{
    const after=await p.evaluate(()=>saved.lumen.run),next=after.nextUpgrade;
    assert(next&&next.level===3,'choice did not prepare level3 while playing');const nextWeapons=next.choices.filter(id=>setup.weaponIds.includes(id));
    await p.waitForFunction(ids=>ids.every(id=>document.documentElement.style.getPropertyValue('--lumen-weapon-'+id)),nextWeapons);
-   await p.keyboard.press('Escape');await p.locator('#lumenOverlay [data-lumen-action="exit"]').click();await p.reload();await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('[data-story-action="skip"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
+   await p.keyboard.press('Escape');await p.locator('#lumenOverlay [data-lumen-action="exit"]').click();await p.reload();await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
    await p.keyboard.down('d');await p.waitForTimeout(2500);await p.keyboard.up('d');await p.locator('.lumen-upgrade-dialog').waitFor();
    const reloaded=await p.evaluate(()=>saved.lumen.run);assert(reloaded.level===3,'expected the next level after reload');assert(JSON.stringify(reloaded.choices.filter(id=>setup.weaponIds.includes(id)))===JSON.stringify(nextWeapons),'reload rerolled the forecast');
    await p.waitForFunction(ids=>ids.every(id=>document.documentElement.style.getPropertyValue('--lumen-weapon-'+id)),nextWeapons);
@@ -43,7 +43,7 @@ async(page)=>{
   await context.route('**/weapon-icons/bell-*.webp',async route=>{requests++;await gate;return route.continue();});
   try{
    await p.goto('http://127.0.0.1:8081');await p.evaluate(async()=>{const engine=await import('/static/js/lumen/engine.mjs'),{normalizeMeta}=await import('/static/js/lumen/economy.mjs');const run=engine.createRun({seed:243,runId:'qa-delayed-bell'});run.spawnTimer=3;run.spawnedGuardians=3;run.spawnedElites=4;run.gems=[{x:100,y:0,value:run.xpNext,tier:1}];saved.lumen={meta:normalizeMeta({}),selection:{map:'garden',character:'scout'},run:engine.serialize(run)};});
-   await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('[data-story-action="skip"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
+   await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();
    await p.waitForFunction(()=>document.querySelector('#lumenTimer')?.textContent==='00:01');assert(requests===1,'expected one held Bell transfer');assert(!await p.evaluate(()=>document.documentElement.style.getPropertyValue('--lumen-weapon-bell')),'held image unexpectedly became ready');
    await p.keyboard.down('d');await p.waitForTimeout(550);await p.keyboard.up('d');await p.locator('.lumen-upgrade-dialog').waitFor();await p.locator('[data-lumen-action="upgrade"][data-lumen-value="bell"]').click();assert(await p.evaluate(()=>saved.lumen.run.status==='playing'&&saved.lumen.run.upgrades.bell===1),'choosing a weapon must not await its image');
    releaseIcon();await p.waitForFunction(()=>document.documentElement.style.getPropertyValue('--lumen-weapon-bell'));assert(requests===1,'opening the card duplicated a still-pending transfer');
@@ -61,7 +61,7 @@ async(page)=>{
   fail=false;const recovered=await p.evaluate(async()=>{const icons=await import('/static/js/lumen/weapon-icons.mjs');return icons.preloadWeaponIcons(['eclipse'],{visible:true});});assert(recovered,'visible card should retry and recover');
   const count=requested.length;const cached=await p.evaluate(async()=>{const icons=await import('/static/js/lumen/weapon-icons.mjs');return icons.preloadWeaponIcons(['eclipse','eclipse']);});assert(cached&&requested.length===count,'decoded blob should prevent no-store refetch');assert(!errors.length,JSON.stringify(errors));
   fail=true;await p.evaluate(async()=>{const engine=await import('/static/js/lumen/engine.mjs'),{normalizeMeta}=await import('/static/js/lumen/economy.mjs');const run=engine.createRun({seed:243,runId:'qa-failed-weapon-icons'});run.spawnTimer=3;run.spawnedGuardians=3;run.spawnedElites=4;run.gems=[{x:100,y:0,value:run.xpNext,tier:1}];saved.lumen={meta:normalizeMeta({}),selection:{map:'garden',character:'scout'},run:engine.serialize(run)};});
-  await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('[data-story-action="skip"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();await p.keyboard.down('d');await p.waitForTimeout(550);await p.keyboard.up('d');await p.locator('.lumen-upgrade-dialog').waitFor();
+  await p.locator('[data-lumen-action="open"]').click();await p.locator('[data-lumen-action="resume"]').click();await p.locator('#lumenOverlay [data-lumen-action="continue"]').click();await p.keyboard.down('d');await p.waitForTimeout(550);await p.keyboard.up('d');await p.locator('.lumen-upgrade-dialog').waitFor();
   await p.screenshot({path:out+'/failed-icons-playable-375.png'});await p.locator('[data-lumen-action="upgrade"]').first().click();assert(await p.evaluate(()=>saved.lumen.run.status==='playing'&&saved.lumen.run.level===2),'failed images must not block a real level choice');assert(!errors.length,JSON.stringify(errors));
   results.push({deduplicated:true,errorNonfatal:true,retryBackoff:true,recovered:true,noStoreReuse:true,failedImagesStillPlayable:true,maxActive,errors});
  }finally{await context.close();}

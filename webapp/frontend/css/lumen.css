@@ -383,7 +383,8 @@ html.lumen-active,html.lumen-active body{overflow:hidden;overscroll-behavior:non
 @media(max-height:500px) and (min-width:541px) {
   .lumen-ultimate-control { bottom:76px; }
 }
-.lumen-kit-count{font:14px LumenSquare,monospace;color:#d9dfdc;align-self:center;min-width:24px}
+.lumen-kit-count{display:grid;gap:3px;align-self:center;padding:4px 5px;background:#17212de8;color:#f0f3e8;font:13px/1 LumenSquare,monospace}
+.lumen-kit-count small{font-size:10px}
 .lumen-slot-caption{max-width:calc(100% + 4px);font-size:14px}
 .lumen-shield-count{font-size:13px;color:#b8e9ba;white-space:nowrap;margin-left:5px}
 .lumen-loadout-summary{font:14px/1.4 LumenSquare,monospace!important;color:#bdc9cc!important;margin:10px 0 0!important}
@@ -393,7 +394,7 @@ html.lumen-active,html.lumen-active body{overflow:hidden;overscroll-behavior:non
 .lumen-migration-note{font-size:15px!important;color:#e6d6ad!important;line-height:1.4!important;border-left:2px solid #c3ac73;padding-left:10px;margin-top:14px}
 @media(max-width:540px){
   .lumen-shield-count{font-size:11px;margin-left:2px}
-  .lumen-kit-count{font-size:12px;min-width:19px}
+  .lumen-kit-count{font-size:12px}
   .lumen-slot-caption{font-size:11px;max-width:calc(100% + 3px)}
   .lumen-artifacts{flex-wrap:wrap;max-width:260px;row-gap:3px}
   .lumen-loadout-summary{font-size:12px!important}

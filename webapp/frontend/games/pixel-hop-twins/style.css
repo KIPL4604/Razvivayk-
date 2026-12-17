@@ -23,11 +23,50 @@ html, body {
 #container {
   position: relative;
   display: grid;
-  place-items: center;
+  grid-template-rows: minmax(0, 1fr) auto;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+}
+
+.classic-field { display: grid; place-items: center; container-type: size; }
+.classic-touch { display: none; }
+.classic-touch [hidden] { display: none; }
+
+@media (max-width: 840px), (pointer: coarse) {
+  .classic-touch:not([hidden]) {
+    display: grid;
+    min-height: 60px;
+    padding: 8px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: #19162a;
+    border-top: 1px solid #28304a;
+  }
+  .classic-pad { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; }
+  .classic-touch button {
+    min-width: 52px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #72618a;
+    border-radius: 4px;
+    background: #302744;
+    color: #fff;
+    font: 700 14px/1.2 ui-monospace, Consolas, monospace;
+    cursor: pointer;
+    user-select: none;
+  }
+  .classic-touch button[data-touch-key] { touch-action: none; }
+  .classic-touch button:is(:active, .is-held) { border-color: #ffd277; background: #473753; }
+  .classic-touch button:focus-visible { outline: 2px solid #ffd277; outline-offset: 2px; }
+  .classic-touch button[data-touch-key="TouchJump"], .classic-touch .classic-action {
+    justify-self: end;
+    min-width: 100px;
+    background: #ffc75a;
+    border-color: #ffdc84;
+    color: #291829;
+  }
+  .classic-touch .classic-action { justify-self: center; }
+  .classic-touch button[data-touch-key="TouchJump"]:is(:active, .is-held), .classic-action:active { background: #ff9945; }
 }
 
 #gameCanvas {
@@ -42,8 +81,8 @@ html, body {
   /* Match the 640×400 internal canvas without distorting the pixel art. */
   width: min(100vw, calc(100vh * 8 / 5));
   height: min(100vh, calc(100vw * 5 / 8));
-  width: min(100vw, calc(100dvh * 8 / 5));
-  height: min(100dvh, calc(100vw * 5 / 8));
+  width: min(100cqw, calc(100cqh * 8 / 5));
+  height: min(100cqh, calc(100cqw * 5 / 8));
   max-width: 100vw;
   max-height: 100vh;
   max-height: 100dvh;

@@ -10,7 +10,7 @@
  */
 
 import { Game }      from './game.js';
-import { clearFrame } from './input.js';
+import { clearFrame, pressKey, releaseKey } from './input.js';
 import { FIXED_DT, CANVAS_W, CANVAS_H } from './constants.js';
 
 // ---------------------------------------------------------------------------
@@ -31,6 +31,60 @@ ctx.imageSmoothingEnabled = false;
 // ---------------------------------------------------------------------------
 
 const game = new Game(ctx);
+const controls = document.querySelector('.classic-touch');
+const pad = controls.querySelector('.classic-pad');
+const action = controls.querySelector('.classic-action');
+const clearTouch = [];
+
+for (const button of pad.querySelectorAll('[data-touch-key]')) {
+  const code = button.dataset.touchKey;
+  const pointers = new Set();
+  let releaseTimer;
+  const release = () => {
+    clearTimeout(releaseTimer);
+    pointers.clear();
+    button.classList.remove('is-held');
+    releaseKey(code);
+  };
+  clearTouch.push(release);
+  button.addEventListener('click', event => {
+    if (event.detail !== 0 || pointers.size) return;
+    pressKey(code);
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(release, 120);
+  });
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    clearTimeout(releaseTimer);
+    pointers.add(event.pointerId);
+    button.setPointerCapture(event.pointerId);
+    button.classList.add('is-held');
+    pressKey(code);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, event => {
+      if (pointers.delete(event.pointerId) && !pointers.size) release();
+    });
+  }
+}
+window.addEventListener('blur', () => clearTouch.forEach(release => release()));
+action.addEventListener('click', () => {
+  pressKey('Enter');
+  releaseKey('Enter');
+  canvas.focus({ preventScroll: true });
+});
+
+let lastAction;
+function renderControls() {
+  const label = game.touchActionLabel;
+  if (label === lastAction) return;
+  lastAction = label;
+  if (label) clearTouch.forEach(release => release());
+  pad.hidden = Boolean(label);
+  action.hidden = !label;
+  action.textContent = label;
+}
 
 // ---------------------------------------------------------------------------
 // Fixed-timestep loop
@@ -58,6 +112,7 @@ function loop(timestamp) {
 
   // Render
   game.draw();
+  renderControls();
 
   requestAnimationFrame(loop);
 }
@@ -68,6 +123,7 @@ function loop(timestamp) {
 
 game.init()
   .then(() => {
+    controls.hidden = false;
     if (window.parent !== window) {
       window.parent.postMessage({ source: 'teramont-pixel-hop', type: 'ready' }, window.location.origin);
     }

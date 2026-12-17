@@ -27,9 +27,10 @@ async(page)=>{
   const zone=p.locator('.category-gesture-zone'),z=await zone.boundingBox();
   await swipe(305,z.y+z.height/2,-225,0);
   ok(await current()==='home','Category swipe stays in library');
-  ok(await zone.evaluate(e=>e.scrollLeft>40),'Category strip scrolls');
+  ok(await zone.evaluate(e=>e.scrollWidth===e.clientWidth),'Category filters wrap without horizontal scrolling');
+  const arcade=await p.locator('[data-filter="Аркада"]').boundingBox();
+  ok(arcade.x>=z.x&&arcade.x+arcade.width<=z.x+z.width,'Arcade filter is visible without a swipe');
   ok(await p.locator('[data-filter="Все"]').getAttribute('aria-pressed')==='true','Category swipe does not click a category');
-  await zone.evaluate(e=>e.scrollLeft=0);
   await swipe(300,z.y+z.height-3,-220,40);
   ok(await current()==='home','Leaving category bounds does not transfer gesture');
   await p.locator('.bottom-nav [data-screen-link="settings"]').click();

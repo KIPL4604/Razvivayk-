@@ -32,7 +32,7 @@ async(page,shot=async()=>{})=>{
       const before=map==='castle'?{meta:{clearedMaps:['garden','quarry']}}:saved.lumen;
       saved.lumen={...before,selection:{map,character:'scout'},run};
     },{map,lamps});
-    await action('open');await action('resume');await skip();await action('continue');
+    await action('open');await action('resume');await action('continue');
   }
   await victory('castle',0);await title('Дорога продолжается');await skip();
   await action('next','crater');await title('Белый караван');await skip();
@@ -41,7 +41,7 @@ async(page,shot=async()=>{})=>{
   assert(clear,'movement hint under ultimate');await shot('lamp');
   await page.keyboard.down('d');await page.waitForFunction(()=>saved.lumen.run.north.lit===1);await page.keyboard.up('d');
   await page.keyboard.press('Escape');await action('exit');await page.reload();
-  await action('open');await action('resume');await skip();await page.waitForSelector('#lumenOverlay [data-lumen-action=continue]');
+  await action('open');await action('resume');await page.waitForSelector('#lumenOverlay [data-lumen-action=continue]');
   assert(await page.evaluate(()=>saved.lumen.run.north.lit===1),'lamp lost across reload');
   await action('exit');
   for(const [lamps,id,name] of [[1,'path','Первое имя'],[3,'line','Следующий маяк']]){
